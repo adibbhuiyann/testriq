@@ -1,7 +1,7 @@
-/* Testriq on the web: what goes with the website look (web/web.css).
+/* Testriq's look, part two: what goes with web/web.css.
    The website's header, its scrambling words, its 3D stage on the welcome screen, the dashboard and the
    course pages, and links from the website straight to an exam, a skill or a test (?open=...).
-   Loaded only when web/web.css is, never inside the Android app. Everything here is an extra:
+   Loaded on every screen, on the web and in the Android app. Everything here is an extra:
    without it the app works and reads the same. */
 (() => {
   const doc = document;

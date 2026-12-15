@@ -80,6 +80,8 @@ def webRoot = rootProject.file('..')
 tasks.register('copyWebAssets', Copy) {
     from(webRoot) {
         include 'index.html', 'bank.js', 'config.js', 'manifest.json', 'icon.svg', 'logo.svg', 'privacy.html'
+        // the look: stylesheet, script, 3D stage and icon (web/README.md)
+        include 'web/web.css', 'web/web.js', 'web/stage.js', 'web/icon-96.png'
     }
     into file('src/main/assets/www')
 }

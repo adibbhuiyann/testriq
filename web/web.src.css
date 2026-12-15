@@ -1,13 +1,13 @@
 /* Hallmark · shape: the website's system laid over the app (testriq-app.github.io): its header, its centred stage beside each head, its paper cards · genre: playful · theme: custom, the website's own · job: practise · idea: "the app is the website's test day, opened" · vibe: "exam objects afloat, glossy, chalk paper, bold serif"
  * paper: oklch(96.8% 0.008 266) chalk, oklch(20.9% 0.041 268) navy · accent: oklch(52% 0.21 266), the app's signal blue · display: Gloock · body: Hanken Grotesk · outlier: Newsreader, for passages and questions · hero: the welcome screen is the website's home hero, the sign-in card in place of its button · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V5 · weakest: R, an app restyled from outside its own CSS; every rule is scoped to :root.tq-web, so the Android app keeps its look, and !important is used only against the app's own inline styles and !important rules */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V5 · weakest: R, an app restyled from outside its own CSS; every rule is scoped to :root.tq-web, which index.html sets on every screen, web and Android alike, and !important is used only against the app's own inline styles and !important rules */
 /* Hallmark · waive 38iii · the .wl-hero h1 em rule takes the app's coloured word back to the heading's own ink, it adds no accent · web.js replaces that heading with the website's scrambling one */
 /* Hallmark · waive 24b · the two off-scale values are the 3D band's height, clamped between 180px and 270px so the scene fits a phone screen above the headline · every other space is on the 4px scale */
 /* Hallmark · waive 80 · web/stage.js builds the objects as three.js geometry, the same scene as the website; the empty-screen stills are drawn by it, no image file stands in · the user asked for the website's 3D animation and illustration in the app */
-/* Testriq on the web: the website's look (testriq-app.github.io) laid over the app.
+/* Testriq's look: the website's (testriq-app.github.io), laid over the app's own styles, on the web and in the Android app.
    Gloock for headings, Hanken Grotesk for text, Newsreader for questions; chalk paper with a fine grain;
-   the app's navy as ink and its signal blue as the one accent. Every rule here is scoped to :root.tq-web
-   by build.py, so the Android app, which never sets that class, keeps its own look. */
+   the app's navy as ink and its signal blue as the one accent. build.py scopes every rule here to :root.tq-web,
+   the class index.html puts on <html>, so these rules outrank the app's older ones without touching them. */
 
 /* ---------- tokens ---------- */
 :root {

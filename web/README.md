@@ -1,12 +1,11 @@
-# Testriq on the web
+# Testriq's look
 
-When the app is opened on the web (any `github.io` address), it wears the look of the website,
-testriq-app.github.io: Gloock and Hanken Grotesk, chalk paper with a fine grain, the website's header
-and exam switch, its scrambling headline words, and its 3D stage on the welcome screen, the dashboard
-and the course pages. The Android app never loads any of this, so its look does not change.
+The app wears the look of the website, testriq-app.github.io, on the web and in the Android app:
+Gloock and Hanken Grotesk, chalk paper with a fine grain, the website's header and exam switch,
+its scrambling headline words, and its 3D stage on the welcome screen, the dashboard and the course pages.
 
-- `../index.html` has a small loader (`<script id="tq-web-look">`) that adds the files below on `github.io` only.
-  Add `?look=web` to any address to try the web look elsewhere, or `?look=app` to turn it off.
+- `../index.html` links the files below and sets `class="tq-web"` on `<html>`.
+  `android/app/build.gradle` copies them into the APK with the rest of the app.
 - `web.src.css` is the stylesheet. `web.css` is built from it, with every rule scoped to `:root.tq-web`:
   `python3 web/build.py web/web.src.css web/web.css`
 - `web.js` adds the header, the moving words, the stage, the 3D pictures on empty screens and the links below.
