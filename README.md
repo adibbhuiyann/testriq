@@ -81,3 +81,7 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 All practice content is original and is not official IELTS, British Council, IDP, Cambridge, College Board or Pearson material. Scores are practice estimates, not official results.
 
 Designed and developed by Md Sajid Shahriar Bhuiyan · SYMETREE.
+
+## Ownership
+
+Testriq is proprietary. The code, the 755 tests, the examiner characters, the designs and the name belong to SYMETREE, and no one may copy, reuse or publish any of it without written permission. See [LICENSE](LICENSE).

@@ -18,7 +18,9 @@ folder runs `.github/workflows/windows.yml` on a Windows machine. It:
 1. copies the app's files into `desktop/app` (`scripts/copy-app.js`, the same files the Android
    app carries, plus `app-extra/`: the speech bridge and the fonts),
 2. builds `Testriq-Setup.exe` with electron-builder, version `1.1.<build number>`,
-3. replaces the files on the `windows` release, so the download address above never changes.
+3. starts the new app once with `--smoke-test` (it must open and load the app, or nothing is
+   published),
+4. replaces the files on the `windows` release, so the download address above never changes.
 
 Installed apps check that release for updates and install them when Testriq closes.
 
@@ -30,6 +32,9 @@ Installed apps check that release for updates and install them when Testriq clos
   to the microphone, notices pauses and sends each piece of speech (at most about 25 seconds) to the
   Worker's `transcribe` action. It gives the app the same `window.TestriqSpeech` bridge as Android,
   and keeps IELTS answers as WAV files for voice marking.
+- **Locked down.** Electron's fuses are set in `package.json` (`electronFuses`): the app's files are
+  sealed in `app.asar` and Windows checks the seal at every start, so a changed copy won't run;
+  the app can't be started as plain Node.js or with a debugger, and has no developer tools.
 - **Window niceties.** The window remembers its size and place; the title bar follows the app's
   light or dark look; links open in the normal browser; F11 is full screen.
 

@@ -62,6 +62,16 @@ jobs:
           test -f dist/latest.yml
           grep -q "version: $VERSION" dist/latest.yml
 
+      # Start the new app once before anyone gets it: it must open, load the app and its speech
+      # bridge, and pass Windows' own check of its sealed files, or nothing is published.
+      - name: Start the app once
+        run: |
+          set +e
+          timeout 180 ./dist/win-unpacked/Testriq.exe --smoke-test
+          code=$?
+          echo "The app's self-check ended with code $code"
+          test "$code" = "0"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Testriq-Windows

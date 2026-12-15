@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "description": "IELTS, SAT and PTE practice with a live AI speaking examiner",
   "author": "SYMETREE",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "homepage": "https://testriq-app.github.io",
   "private": true,
   "main": "main.js",
@@ -23,13 +23,42 @@
   "build": {
     "appId": "com.symetree.testriq",
     "productName": "Testriq",
-    "copyright": "Copyright © 2026 SYMETREE",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "updates.js", "app/**/*", "build/icon.png", "package.json"],
-    "electronLanguages": ["en-US", "en-GB"],
+    "copyright": "Copyright © 2026 SYMETREE. All rights reserved.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "updates.js",
+      "app/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
     "compression": "maximum",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "artifactName": "Testriq-Setup.${ext}"
     },
@@ -43,6 +72,11 @@
       "uninstallDisplayName": "Testriq",
       "deleteAppDataOnUninstall": false
     },
-    "publish": [{ "provider": "generic", "url": "https://github.com/adibbhuiyann/testriq/releases/download/windows" }]
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/adibbhuiyann/testriq/releases/download/windows"
+      }
+    ]
   }
 }

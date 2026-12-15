@@ -17,6 +17,9 @@ const SCHEME = "testriq";
 const ORIGIN = `${SCHEME}://app`;
 const ROOT = path.join(__dirname, "app");
 const PAPER = { light: "#f3f1ec", dark: "#0d1221" };
+// The build on GitHub starts each new app once with --smoke-test before publishing it: the app opens,
+// checks that the page and its speech bridge loaded, and quits with 0, or with an error code.
+const SMOKE = process.argv.includes("--smoke-test");
 
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } },
@@ -100,6 +103,8 @@ function createWindow() {
       nodeIntegration: false,
       spellcheck: true,
       backgroundThrottling: false,
+      // no developer tools in the installed app, so its pages can't be inspected or changed
+      devTools: !app.isPackaged,
     },
   });
   if (b && b.max) win.maximize();
@@ -112,7 +117,7 @@ function createWindow() {
       fs.writeFileSync(statePath(), JSON.stringify({ ...r, max }));
     } catch {}
   };
-  win.on("close", keep);
+  if (!SMOKE) win.on("close", keep);
 
   // Links to the website, Google Play, email and so on open outside the app.
   const outside = (u) => {
@@ -143,6 +148,24 @@ function createWindow() {
       e.preventDefault();
     }
   });
+  if (SMOKE) {
+    const give = (code) => app.exit(code);
+    const limit = setTimeout(() => give(3), 90000);
+    win.webContents.once("did-fail-load", () => give(4));
+    win.webContents.once("did-finish-load", () => {
+      setTimeout(async () => {
+        try {
+          const ok = await win.webContents.executeJavaScript(
+            "!!(window.TestriqSpeech && window.TestriqDesktop && document.getElementById('main') && document.getElementById('main').children.length)",
+          );
+          clearTimeout(limit);
+          give(ok ? 0 : 2);
+        } catch {
+          give(5);
+        }
+      }, 4000);
+    });
+  }
   win.loadURL(`${ORIGIN}/index.html`);
 }
 
@@ -179,7 +202,7 @@ app.whenReady().then(() => {
     ]),
   );
   createWindow();
-  startUpdates();
+  if (!SMOKE) startUpdates();
 });
 
 app.on("window-all-closed", () => app.quit());

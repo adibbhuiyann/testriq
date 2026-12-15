@@ -1,17 +1,29 @@
-MIT License
+Testriq: proprietary licence
 
-Copyright (c) 2026 Testriq / SYMETREE
+Copyright (c) 2026 SYMETREE (Md Sajid Shahriar Bhuiyan). All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Everything in this repository belongs to SYMETREE: the source code, the
+question bank (bank.js) and every test, passage, listening script, question,
+answer and explanation in it, the examiner characters Sajid Shahriar and Zara
+Ahmed, the scoring prompts, the designs, artwork, icons and logos, and the name
+"Testriq".
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Being able to see this repository does not give you any right to use it.
+Without written permission from SYMETREE you may not:
+
+  - copy, modify, translate or build on any part of it;
+  - publish, distribute, sell, rent or sublicense it, or any app, website or
+    other product made from it or from any part of it;
+  - use its tests, questions, answers or explanations in any other app, book,
+    course, website, dataset or AI training set;
+  - use the name Testriq, its logo or its examiner characters.
+
+You may use the official Testriq apps, as published by SYMETREE on Google
+Play, on testriq-app.github.io and as the Windows app linked there, for your
+own exam practice.
+
+To ask for permission, write to symetree4@gmail.com.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IMPLIED. IN NO EVENT SHALL SYMETREE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

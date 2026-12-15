@@ -1,5 +1,6 @@
 /* Testriq mock-test bank · Designed and developed by Md Sajid Shahriar Bhuiyan (SYMETREE)
-   Original, procedurally generated practice sets. Not official exam content. */
+   Original, procedurally generated practice sets. Not official exam content.
+   © 2026 SYMETREE. All rights reserved. Copying or reusing any test, question or answer is not allowed; see LICENSE. */
 (()=>{
 const RNG=s=>()=>(s=(s*1664525+1013904223)>>>0)/4294967296,
 sh=(a,r)=>{a=[...a];for(let i=a.length;i>1;){let j=Math.floor(r()*i--);[a[i],a[j]]=[a[j],a[i]]}return a},
