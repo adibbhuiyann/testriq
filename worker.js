@@ -11,6 +11,8 @@
    - assess   : IELTS Speaking band scores from audio recordings (older apps)
    - writing  : IELTS Writing Task 1 / Task 2 band scores
    - weekly   : a weekly IELTS band estimate from a week of practice
+   - transcribe: speech to text for the Windows app (one short WAV recording at a time,
+                written down word for word by Gemini; nothing is kept)
    - speak    : the examiner's voice, from ElevenLabs (Sajid Shahriar; Zara Ahmed too if you
                 give her a voice). Each line is made once and kept, so repeats cost nothing.
    - account.*: cloud accounts, so progress survives reinstalling the app
@@ -37,11 +39,12 @@
 
    Fair use: with the D1 database bound, each phone (and each internet address) gets a
    daily number of AI marks, so one person can't use up the free Gemini quota for everyone.
-   The Android app's origin (https://appassets.androidplatform.net), the web app
-   (https://adibbhuiyann.github.io) and the website (https://testriq-app.github.io) are always allowed.
+   The Android app's origin (https://appassets.androidplatform.net), the Windows app (testriq://app),
+   the web app (https://adibbhuiyann.github.io) and the website (https://testriq-app.github.io)
+   are always allowed.
    ===================================================================== */
 
-const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io'];
+const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io', 'testriq://app'];
 const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
 const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
@@ -865,6 +868,28 @@ async function speakLine(b, env, req, ctx) {
   return out;
 }
 
+/* ---------------------------------------------------------------- transcribe (Windows app)
+   The Windows app has no speech recogniser of its own, so it cuts each answer into pieces of at
+   most about 25 seconds (16 kHz mono WAV, under 1 MB) and sends them here one by one. Small files
+   go to Gemini inline, so the Worker's CPU time stays tiny. Nothing is stored. */
+async function transcribe(form, env) {
+  if (!env.GEMINI_KEY) throw fail(503, 'NOT_CONFIGURED', 'GEMINI_KEY is not set on the Worker');
+  const file = form.get('audio');
+  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw fail(400, 'NO_AUDIO', 'No recording received.');
+  if (file.size > 1_200_000) throw fail(413, 'TOO_LARGE', 'The recording is too long.');
+  const before = str(form.get('context'), 600);
+  const prompt = `Transcribe this recording of an English learner speaking during an exam practice (IELTS, PTE or SAT).
+Write down exactly what is said, word for word, in the order spoken:
+- keep filler sounds (um, uh, er), repetitions, false starts and grammar mistakes as they are; never correct or improve anything
+- use ordinary spelling and light punctuation; write numbers as the speaker says them
+- if a word is unclear, write your best guess; never add words that were not spoken
+- if there is no speech at all (silence, noise, breathing), return an empty text
+${before ? `What the speaker said just before this (for context only, do not repeat it): "${before}"\n` : ''}Return ONLY JSON: {"text":"..."}`;
+  const data = toBase64(await file.arrayBuffer());
+  const { data: out, model } = await gemini(env, [{ text: prompt }, { inline_data: { mime_type: 'audio/wav', data } }], { fast: true, temperature: 0, maxTokens: 1200, timeout: 25000 });
+  return { text: str(out && out.text, 4000).replace(/\s+/g, ' ').trim(), model };
+}
+
 /* ---------------------------------------------------------------- fair daily limits
    Counted per phone (the app's X-Testriq-Device id) and per internet address, in D1.
    Many people can share one address (mobile networks), so those limits are generous. */
@@ -874,6 +899,7 @@ const LIMITS = {
   writing: { device: 25, ip: 150 },
   followup: { device: 700, ip: 5000 },
   speak: { device: 400, ip: 3000 },
+  transcribe: { device: 600, ip: 4000 },
   weekly: { device: 12, ip: 100 },
   sync: { device: 600, ip: 6000 },
   signup: { ip: 20 },
@@ -899,7 +925,7 @@ async function limit(env, req, kind) {
   checks.forEach(([who, max], i) => {
     const n = res[i]?.results?.[0]?.n || 0;
     if (n <= max) return;
-    const what = { judge: 'speaking marks', voice: 'voice marks', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', speak: 'examiner voice lines', sync: 'syncs' }[kind] || 'attempts';
+    const what = { judge: 'speaking marks', voice: 'voice marks', transcribe: 'speech-to-text answers', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', speak: 'examiner voice lines', sync: 'syncs' }[kind] || 'attempts';
     const msg =
       who === 'all'
         ? "Testriq's AI examiner has reached today's limit. The on-device estimate is shown — try AI marking again tomorrow."
@@ -933,11 +959,12 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.4',
+          version: '1.0.5',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
           speak: !!env.ELEVENLABS_KEY,
+          transcribe: !!env.GEMINI_KEY,
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
@@ -960,6 +987,10 @@ export default {
         if (action === 'judgeVoice') {
           await limit(env, req, 'voice');
           return json(await judgeVoice(form, env, ctx), 200, cors);
+        }
+        if (action === 'transcribe') {
+          await limit(env, req, 'transcribe');
+          return json(await transcribe(form, env), 200, cors);
         }
         if (action !== 'assess') return json({ error: 'Unknown action' }, 400, cors);
         await limit(env, req, 'voice');

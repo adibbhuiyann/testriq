@@ -1,0 +1,48 @@
+{
+  "name": "testriq-desktop",
+  "productName": "Testriq",
+  "version": "1.1.0",
+  "description": "IELTS, SAT and PTE practice with a live AI speaking examiner",
+  "author": "SYMETREE",
+  "license": "MIT",
+  "homepage": "https://testriq-app.github.io",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "copy": "node scripts/copy-app.js",
+    "start": "npm run copy && electron .",
+    "dist": "npm run copy && electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.symetree.testriq",
+    "productName": "Testriq",
+    "copyright": "Copyright © 2026 SYMETREE",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "updates.js", "app/**/*", "build/icon.png", "package.json"],
+    "electronLanguages": ["en-US", "en-GB"],
+    "compression": "maximum",
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "Testriq-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Testriq",
+      "uninstallDisplayName": "Testriq",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [{ "provider": "generic", "url": "https://github.com/adibbhuiyann/testriq/releases/download/windows" }]
+  }
+}

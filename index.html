@@ -1353,7 +1353,7 @@ function speak(text,onDone){
  const id=examinerSpeechId,textToRead=String(text).replace(/^Part [123][^—]*—\s*/,''),job={id,text:textToRead,done:onDone};examinerSpeech=job;
  if(spokenSubtitles()){const el=$('#examinerCaption');if(el)el.textContent='';}
  voiceStatus('Preparing examiner audio…');
- const fail=()=>{if(examinerSpeech!==job)return;stopExaminerVoice();voiceStatus('No examiner audio started. This APK may need the Android speech bridge. Check the device’s text-to-speech engine and media volume.');notify('Examiner voice is unavailable. Check text-to-speech support in your APK.');if(job.done)job.done('fail')};
+ const fail=()=>{if(examinerSpeech!==job)return;stopExaminerVoice();const win=document.documentElement.classList.contains('desktop-app'),droid=!!window.TestriqNative;voiceStatus(win?'No examiner audio started. Check your speaker volume, and that Windows has an English voice (Settings, Time and language, Speech).':droid?'No examiner audio started. Check the phone’s text-to-speech engine and media volume.':'No examiner audio started. Check your volume, or try another browser.');notify(win?'The examiner’s voice is unavailable. The question is shown on screen.':droid?'The examiner’s voice is unavailable. Check the phone’s text-to-speech settings.':'The examiner’s voice is unavailable in this browser. The question is shown on screen.');if(job.done)job.done('fail')};
  examinerStartTimer=setTimeout(fail,10000);
  const examiner=active?.examinerId||state.examinerId||'sajid';
  if(cloudVoiceReady(examiner)){cloudSpeak(job,textToRead,examiner,()=>{if(examinerSpeech!==job)return;clearTimeout(examinerStartTimer);examinerStartTimer=setTimeout(fail,10000);deviceSpeak(job,textToRead,fail)});return}
@@ -2048,13 +2048,13 @@ function level(db){const v=Math.max(0,Math.min(1,(db+2)/12)).toFixed(2),b=$('#li
 /* ---------- microphone ---------- */
 async function ensureMic(a){const L=a.live;L.blocked=false;
  try{
-  if(native()){try{window.TestriqSpeech.requestPermissions&&window.TestriqSpeech.requestPermissions()}catch{}
-   for(let i=0;i<48&&window.TestriqSpeech.hasMic&&!window.TestriqSpeech.hasMic();i++)await sleep(250);
-   if(window.TestriqSpeech.hasMic&&!window.TestriqSpeech.hasMic())throw Error('denied');L.typed=false}
+  if(native()){const SB=window.TestriqSpeech;if(SB.canListen&&!SB.canListen())throw Error('offline');try{SB.requestPermissions&&SB.requestPermissions()}catch{}
+   for(let i=0;i<48&&SB.hasMic&&!SB.hasMic()&&!(SB.micDenied&&SB.micDenied());i++)await sleep(250);
+   if(SB.hasMic&&!SB.hasMic())throw Error('denied');L.typed=false}
   else if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());L.typed=!WSR}
   else throw Error('unsupported');
- }catch(e){L.blocked=true;L.typed=true}
- if(L.typed){setMic(L.blocked?'blocked':'off',L.blocked?'Microphone blocked. Tap to allow, or type your answers.':'Speech recognition is unavailable here. Type your answers.')}
+ }catch(e){L.blocked=e.message!=='offline';L.typed=true}
+ if(L.typed){setMic(L.blocked?'blocked':'off',L.blocked?'Microphone blocked. Tap to allow, or type your answers.':native()?'Speech-to-text needs the internet and the Testriq server. Type your answers.':'Speech recognition is unavailable here. Type your answers.')}
  return !L.typed}
 async function micTap(a){const L=a.live;if(!L||L.stage!=='run')return;if(L.blocked){const ok=await ensureMic(a);if(ok)setStatus('Microphone allowed. I will listen from the next question.');return}if(L.finish)L.finish()}
 // cb.session(text, confidences), cb.commit(), cb.fail()
@@ -2064,7 +2064,8 @@ function startRec(cb){
    if(type==='partial')cb.session(text);
    else if(type==='final'){cb.session(text,conf!=null&&conf>0?[+conf]:undefined);cb.commit()}
    else if(type==='rms')level(+text);
-   else if(type==='end'||type==='error'){cb.commit();if(type==='error'&&(text==='9'||text==='unavailable')){on=false;cb.fail&&cb.fail();return}setTimeout(()=>{if(on)try{window.TestriqSpeech.listen()}catch{}},type==='error'?300:60)}};
+   else if(type==='voice')cb.voice&&cb.voice();
+   else if(type==='end'||type==='error'){cb.commit();if(type==='error'&&(text==='9'||text==='unavailable')){on=false;cb.fail&&cb.fail(text);return}setTimeout(()=>{if(on)try{window.TestriqSpeech.listen()}catch{}},type==='error'?300:60)}};
   try{window.TestriqSpeech.listen()}catch{return null}
   return()=>{on=false;try{window.TestriqSpeech.stopListening()}catch{}}}
  if(WSR){let on=true,r=null;const go=()=>{if(!on)return;r=new WSR();r.lang='en-GB';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
@@ -2281,16 +2282,22 @@ async function doTurn(a,tr,tok,i,prefix){const L=a.live,out={text:'',sec:0};setP
  if(!r.text&&!isPTE(a))L.prefix='That is all right. Let us move on.';
  return r}
 function listenAnswer(a,tr,tok){return new Promise(res=>{const L=a.live,mx=tr.max*1000,noSp={long:20000,read:12000,repeat:7000,asq:6000,retell:12000,rts:12000}[tr.kind]||12000;
- let base='',cur='',lastFull='',first=0,last=0,done=false,stop=null,iv=null,baseConf=[],curConf=[],pauses=0,longest=0;const start=Date.now();
+ let base='',cur='',lastFull='',first=0,last=0,done=false,stop=null,iv=null,baseConf=[],curConf=[],pauses=0,longest=0,vad=false;const start=Date.now();
  const full=()=>(L.typed?($('#typeAns')?$('#typeAns').value:''):(base+' '+cur)).replace(/\s+/g,' ').trim();
  // Adaptive end-of-answer detection: wait longer for short, unfinished answers.
  const silence=()=>{const n=W(lastFull).length;if(tr.silence)return n<3?tr.silence+1200:tr.silence;return n<4?3400:n<12?2600:2100};
- const fin=()=>{if(done)return;done=true;clearInterval(iv);if(stop)stop();if(window.TQRec)TQRec.stopTurn(full());L.stopRec=null;L.finish=null;setMic('off','');const tb=$('#typeBox');if(tb&&L.typed)tb.hidden=true;const qt=$('#qTimer');if(qt)qt.textContent='';res({text:full(),sec:first?Math.max(0,(last-first)/1000+.6):0,conf:[...baseConf,...curConf],lat:first?(first-start)/1000:null,pauses,longest:longest/1000})};
+ const fin=()=>{if(done)return;done=true;clearInterval(iv);
+  // The Windows app writes speech down on the server, a moment after it is spoken: wait for the last words.
+  const SB=window.TestriqSpeech,wait=!L.typed&&stop&&native()&&typeof SB.flush==='function'&&SB.busy&&SB.busy();
+  const end=()=>{if(stop)stop();if(window.TQRec)TQRec.stopTurn(full());L.stopRec=null;L.finish=null;setMic('off','');const tb=$('#typeBox');if(tb&&L.typed)tb.hidden=true;const qt=$('#qTimer');if(qt)qt.textContent='';res({text:full(),sec:first?Math.max(0,(last-first)/1000+.6):0,conf:[...baseConf,...curConf],lat:first?(first-start)/1000:null,pauses,longest:longest/1000})};
+  if(wait){setMic('off','Writing down your answer…');setStatus('Writing down your last words…');SB.flush(7000).then(end,end)}else end()};
  L.finish=fin;
- const mark=()=>{const f=full();if(f&&f!==lastFull){const now=Date.now();if(first&&now-last>1800){pauses++;longest=Math.max(longest,now-last)}lastFull=f;last=now;first=first||last;const lt=$('#liveText');if(lt)lt.textContent=f}};
+ const heard=now=>{if(first&&now-last>1800){pauses++;longest=Math.max(longest,now-last)}last=now;first=first||last};
+ // With voice events (the Windows app) timing follows the voice itself; the words arrive a moment later.
+ const mark=()=>{const f=full();if(f&&f!==lastFull){if(!vad)heard(Date.now());lastFull=f;const lt=$('#liveText');if(lt)lt.textContent=f}};
  const typed=()=>{const tb=$('#typeBox');if(tb)tb.hidden=false;const ta=$('#typeAns');if(ta){ta.value=lastFull||'';ta.oninput=mark;setTimeout(()=>ta.focus(),50)}const ts=$('#typeSend');if(ts)ts.onclick=fin;setStatus('Your turn. Type your answer, then tap Send.');setMic(L.blocked?'blocked':'off',L.blocked?'Microphone blocked. Tap to allow.':'Type your answer')};
  if(L.typed)typed();
- else{if(window.TQRec)TQRec.startTurn(a,tr,L.i);stop=startRec({session:(t,c)=>{cur=t;if(c)curConf=c;mark()},commit:()=>{if(cur){base=(base+' '+cur).trim();cur=''}baseConf.push(...curConf);curConf=[]},fail:()=>{L.blocked=true;L.typed=true;if(stop)stop();stop=null;L.stopRec=null;typed()}});L.stopRec=stop;
+ else{if(window.TQRec)TQRec.startTurn(a,tr,L.i);stop=startRec({session:(t,c)=>{cur=t;if(c)curConf=c;mark()},voice:()=>{vad=true;heard(Date.now())},commit:()=>{if(cur){base=(base+' '+cur).trim();cur=''}baseConf.push(...curConf);curConf=[]},fail:why=>{L.blocked=why!=='unavailable';L.typed=true;if(stop)stop();stop=null;L.stopRec=null;typed();if(!L.blocked)setStatus('Speech-to-text is not available right now. Type your answer, then tap Send.')}});L.stopRec=stop;
   if(!stop){if(window.TQRec)TQRec.stopTurn('');L.typed=true;typed()}else{setStatus(tr.kind==='repeat'?'Repeat the sentence now.':tr.kind==='asq'?'Answer now.':'Your turn. Speak now — I will continue when you stop.');setMic('listen','Listening · tap when you finish')}}
  iv=setInterval(()=>{if(!alive(a,tok)){fin();return}const now=Date.now(),el=now-start,qt=$('#qTimer');if(qt)qt.textContent=fmt(Math.max(0,Math.ceil((mx-el)/1000)));
   if(el>=mx-5000&&el<mx&&state.ticks&&Math.round(el/250)%4===0)tone(1000,.03,.06);
@@ -8045,7 +8052,8 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
   async function clipPCM(c, maxSec) {
     const RATE = 16000;
     if (c.src === "native") {
-      const r = await fetch("/__rec/" + encodeURIComponent(c.id) + ".wav");
+      // Android serves its recordings from /__rec/; the Windows app keeps them in memory
+      const r = await fetch((SPN && SPN.recordingURL && SPN.recordingURL(c.id)) || "/__rec/" + encodeURIComponent(c.id) + ".wav");
       if (!r.ok) return null;
       const buf = await r.arrayBuffer();
       if (buf.byteLength <= 44) return null;

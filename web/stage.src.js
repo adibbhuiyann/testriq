@@ -243,7 +243,7 @@ function key(text) {
 }
 
 function bandCube(size = 1) {
-  const faces = ['9', '4', '8', '5', '7', '6'].map((n) => plastic(new Color(1, 1, 1), { map: glyphTex(n, '--color-paper', '--color-ink', { scale: 0.62, sub: 'band' }) }));
+  const faces = ['9', '4', '7', '5', '8', '6'].map((n) => plastic(new Color(1, 1, 1), { map: glyphTex(n, '--color-paper', '--color-ink', { scale: 0.62, sub: 'band' }) }));
   return new Mesh(new RoundedBoxGeometry(size, size, size, 5, size * 0.16), faces);
 }
 

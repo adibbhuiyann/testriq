@@ -118,6 +118,14 @@ The Worker finds the voice by its name (it must start with "Sajid"). To choose a
 
 ElevenLabs' free plan gives 10,000 characters a month and is for non-commercial use; before launching on Google Play, move to a paid plan (Starter or above) so the voice may be used in a published app.
 
+## Windows app (automatic)
+
+GitHub builds the Windows installer by itself whenever the app changes, and keeps it at
+https://github.com/adibbhuiyann/testriq/releases/download/windows/Testriq-Setup.exe
+(Actions tab → "Build Testriq Windows app"). Speaking answers on Windows are written down by the
+Worker, so update the Worker (step 3) to version 1.0.5 or later; until then Windows users type their
+speaking answers. Details: `desktop/README.md`.
+
 ## 7. Optional: Firebase instead of the Testriq server
 
 Not needed if you did steps 4–6. Firebase is an alternative home for accounts, with Facebook sign-in. When Firebase is set up, it is used for accounts instead of the Worker.

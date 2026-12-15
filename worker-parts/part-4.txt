@@ -1,104 +1,4 @@
 // ===== Testriq worker · PART 4 of 7 — paste this right after part 3 =====
-async function assessAudio(form, env) {
-  const files = form.getAll('audio').filter((f) => f && typeof f.arrayBuffer === 'function');
-  if (!files.length) throw Object.assign(new Error('No audio received'), { status: 400 });
-  let total = 0;
-  const parts = [];
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('metadata') || '[]');
-  } catch {}
-  for (const [i, f] of files.entries()) {
-    const buf = await f.arrayBuffer();
-    total += buf.byteLength;
-    if (total > 14_000_000) throw Object.assign(new Error('Audio too large'), { status: 413 });
-    parts.push({ text: `Recording ${i + 1} — question: ${str(meta[i]?.question, 400) || 'speaking task'}` });
-    parts.push({ inline_data: { mime_type: (f.type || 'audio/wav').split(';')[0], data: toBase64(buf) } });
-  }
-  const prompt = `You are ${EXAMINERS[form.get('examinerId')] || EXAMINERS.sajid}, a certified IELTS Speaking examiner. Listen to the candidate's recordings and assess them.
-Transcribe what you hear, then judge Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation FROM THE AUDIO (pronunciation must be judged from what you hear: sounds, word stress, rhythm, intonation, chunking).
-
-${SPEAKING_DESCRIPTORS}
-
-${CALIBRATION.replace(/- The transcript comes from automatic speech recognition[^\n]*\n/, '').replace(/- Pronunciation from text[^\n]*\n/, '')}
-
-Candidate's own transcript (may be incomplete): ${str(form.get('transcript'), 6000) || '(none)'}
-
-${SPEAKING_OUTPUT.replace('"limitations"', '"transcript":"what you heard, all recordings","limitations"')}`;
-  const { data, model } = await gemini(env, [{ text: prompt }, ...parts], { temperature: 0.2, maxTokens: 7000, timeout: 85000 });
-  const a = shapeSpeaking(data, { typed: false, source: 'audio-ai', exam: str(form.get('exam'), 10) || 'IELTS' });
-  a.transcript = str(data.transcript, 16000);
-  a.model = model;
-  if (!a.limitations.length) a.limitations = ['A practice estimate from an AI examiner, not an official IELTS result.'];
-  return { assessment: a };
-}
-
-/* ---------------------------------------------------------------- judge with the recorded answers
-   The app sends one WAV (all answers, 16 kHz mono, at most about 2 minutes). It is passed to
-   Gemini's file store as it arrived — no re-encoding here, which keeps the Worker's CPU time tiny —
-   used for this one marking, then deleted. */
-const GEMINI = 'https://generativelanguage.googleapis.com';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function uploadAudio(env, blob) {
-  const mime = 'audio/wav';
-  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': env.GEMINI_KEY,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(blob.size),
-      'X-Goog-Upload-Header-Content-Type': mime,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: 'testriq-speaking-answers' } }),
-  });
-  const url = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !url) throw fail(502, 'UPLOAD_FAILED', `The recording could not be prepared for marking (${start.status}).`);
-  const up = await fetch(url, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': env.GEMINI_KEY, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: blob,
-  });
-  const d = await up.json().catch(() => ({}));
-  let f = d.file;
-  if (!up.ok || !f || !f.uri) throw fail(502, 'UPLOAD_FAILED', `The recording could not be uploaded for marking (${up.status}).`);
-  for (let k = 0; k < 8 && f.state === 'PROCESSING'; k++) {
-    await wait(700);
-    const r = await fetch(`${GEMINI}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
-    if (r.ok) f = await r.json();
-  }
-  if (f.state === 'FAILED') throw fail(502, 'UPLOAD_FAILED', 'The recording could not be read.');
-  return { name: f.name, uri: f.uri, mime: f.mimeType || mime };
-}
-const deleteAudio = (env, name) => fetch(`${GEMINI}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_KEY } }).catch(() => {});
-
-async function judgeVoice(form, env, ctx) {
-  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503 });
-  let b;
-  try {
-    b = JSON.parse(form.get('payload') || '{}');
-  } catch {
-    throw fail(400, 'BAD_PAYLOAD', 'Bad payload');
-  }
-  const file = form.get('audio');
-  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  if (file.size > 6_500_000) throw fail(413, 'TOO_LARGE', 'The recording is too long.');
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('audioMeta') || '[]');
-  } catch {}
-  meta = arr(meta, 40).map((x) => ({ part: str(x?.part, 40) || 'Answer', question: str(x?.question, 300), start: Number(x?.start) || 0, end: Number(x?.end) || 0 }));
-  if (!meta.length) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  const file2 = await uploadAudio(env, file);
-  try {
-    return await judge(b, env, { ...file2, meta });
-  } finally {
-    const del = deleteAudio(env, file2.name);
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(del);
-  }
-}
-
 /* ---------------------------------------------------------------- writing */
 async function writing(b, env) {
   const task = b.task === 'ielts-t1' ? 'ielts-t1' : 'ielts-t2';
@@ -156,4 +56,49 @@ Return ONLY this JSON:
 }
 
 /* ---------------------------------------------------------------- weekly estimate */
+async function weekly(b, env) {
+  const s = b.summary || {};
+  const prompt = `You are a senior IELTS examiner and coach. A learner has finished one week of daily practice in the Testriq app. Estimate their CURRENT IELTS Academic band for each skill and overall, from the evidence below.
+
+Rules:
+- Be realistic and strict; do not inflate. Base each skill only on its evidence. Small samples (1–2 short tests) must be treated cautiously: move towards the middle of the evidence, mark confidence "low".
+- Listening/Reading: the app gives raw accuracy and the official raw-score conversion; short practice sets are easier than a full paper, so a skill band can be up to 0.5 below the converted value when samples are small.
+- Writing/Speaking: use the examiner band scores given (AI or on-device estimates).
+- A skill with no evidence gets band null.
+- Consider consistency and trend (improving or declining) across the week.
+
+Target band: ${str(b.target, 20) || 'not set'}. Days the daily goal was completed: ${Number(b.daysCompleted) || 0} of 7.
+
+EVIDENCE:
+${JSON.stringify(s).slice(0, 12000)}
+
+Return ONLY this JSON:
+{"skills":{"listening":band or null,"reading":band or null,"writing":band or null,"speaking":band or null} (half bands allowed),
+"confidence":"low"|"medium"|"high",
+"summary":"3-4 sentences: where they stand, the gap to the target, the single most important priority",
+"skillNotes":{"listening":"1-2 sentences","reading":"...","writing":"...","speaking":"..."},
+"strengths":["..."] (2-3),"priorities":["..."] (2-4, concrete),
+"nextWeek":[{"day":"Monday","task":"..."}] (7 entries, realistic for the target)}`;
+  const { data, model } = await gemini(env, [{ text: prompt }], { temperature: 0.2, maxTokens: 5000 });
+  const skills = {};
+  for (const k of ['listening', 'reading', 'writing', 'speaking']) skills[k] = data.skills?.[k] == null ? null : band(data.skills[k]);
+  const have = Object.values(skills).filter((v) => v != null);
+  return {
+    weekly: {
+      source: 'ai',
+      model,
+      skills,
+      overall: have.length ? ieltsRound(have.reduce((a, c) => a + c, 0) / have.length) : null,
+      complete: have.length === 4,
+      confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : 'low',
+      summary: str(data.summary, 1200),
+      skillNotes: Object.fromEntries(['listening', 'reading', 'writing', 'speaking'].map((k) => [k, str(data.skillNotes?.[k], 400)])),
+      strengths: arr(data.strengths, 4).map((x) => str(x, 300)).filter(Boolean),
+      priorities: arr(data.priorities, 5).map((x) => str(x, 300)).filter(Boolean),
+      nextWeek: arr(data.nextWeek, 7).map((d) => ({ day: str(d?.day, 30), task: str(d?.task, 300) })).filter((d) => d.day && d.task),
+      created: new Date().toISOString(),
+    },
+  };
+}
+
 // ===== end of PART 4 of 7 — now paste part 5 =====

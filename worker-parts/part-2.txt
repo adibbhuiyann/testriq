@@ -1,29 +1,4 @@
 // ===== Testriq worker · PART 2 of 7 — paste this right after part 1 =====
-/* ---------------------------------------------------------------- helpers */
-const json = (data, status, cors) =>
-  new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
-const band = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? clamp(Math.round(n * 2) / 2, 0, 9) : null;
-};
-const wholeBand = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? clamp(Math.round(n), 1, 9) : null;
-};
-/** Official IELTS rounding of an average to the nearest half band (.25 → .5, .75 → next whole). */
-const ieltsRound = (x) => {
-  const f = Math.floor(x),
-    d = x - f;
-  return d < 0.25 ? f : d < 0.75 ? f + 0.5 : f + 1;
-};
-const sanitizeTurns = (messages) =>
-  arr(messages, 40)
-    .map((m) => ({ role: m?.role === 'user' ? 'Candidate' : 'Examiner', text: str(m?.content, 1500) }))
-    .filter((m) => m.text);
-
 const vocabList = (v) =>
   arr(v, 6)
     .map((x) => ({ word: str(x?.word, 60), instead: str(x?.instead, 60), meaning: str(x?.meaning, 160), example: str(x?.example, 240) }))
@@ -151,6 +126,51 @@ Return JSON: {"ack":"...","question":"...","kind":"challenge"|"probe"|"extend"|"
   if (ack.split(/\s+/).length > 5 || /\b(great|excellent|good answer|well done|perfect|brilliant|wonderful)\b/i.test(ack)) ack = '';
   if (ack && !/[.!?]$/.test(ack)) ack += '.';
   return { question: q, ack, kind: ['challenge', 'probe', 'extend', 'recall', 'clarify'].includes(data.kind) ? data.kind : 'probe', model };
+}
+
+/* ---------------------------------------------------------------- speaking: shape the answer */
+function shapeSpeaking(data, { typed, exam = 'IELTS', source }) {
+  const keys = ['fluency', 'vocabulary', 'grammar', 'pronunciation'];
+  const crit = keys.map((key) => {
+    const c = arr(data.criteria, 8).find((x) => x && x.key === key) || {};
+    let score = wholeBand(c.score);
+    if (key === 'pronunciation' && typed) score = null;
+    return {
+      key,
+      score,
+      observation: str(c.observation, 900) || 'No observation was returned.',
+      practice: str(c.practice, 500) || 'Keep practising this skill with new questions.',
+    };
+  });
+  const scored = crit.map((c) => c.score).filter((s) => s != null);
+  const overall = scored.length ? ieltsRound(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+  const sufficient = data.sufficientEvidence !== false;
+  return {
+    version: 3,
+    source,
+    exam,
+    scale: 9,
+    audioAssessed: source === 'audio-ai',
+    sufficientEvidence: sufficient,
+    confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : sufficient ? 'medium' : 'low',
+    overall,
+    summary: str(data.summary, 900) || 'Your speaking has been assessed against the four IELTS criteria.',
+    criteria: crit,
+    strengths: arr(data.strengths, 5).map((s) => str(s, 300)).filter(Boolean),
+    improvements: arr(data.improvements, 5)
+      .map((i) => ({ issue: str(i?.issue, 120), evidence: str(i?.evidence, 400), action: str(i?.action, 400) }))
+      .filter((i) => i.issue && i.action),
+    corrections: arr(data.corrections, 8)
+      .map((c) => ({ said: str(c?.said, 300), better: str(c?.better, 300), why: str(c?.why, 200) }))
+      .filter((c) => c.said && c.better),
+    plan: arr(data.plan, 7)
+      .map((p) => ({ day: str(p?.day, 40), task: str(p?.task, 400) }))
+      .filter((p) => p.day && p.task),
+    limitations: arr(data.limitations, 5).map((s) => str(s, 300)).filter(Boolean),
+    nextBandTips: str(data.nextBandTips, 600),
+    vocabulary: vocabList(data.vocabulary),
+    created: new Date().toISOString(),
+  };
 }
 
 // ===== end of PART 2 of 7 — now paste part 3 =====
