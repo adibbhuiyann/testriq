@@ -33,7 +33,8 @@ import java.util.Set;
  * window.TestriqSpeech — the examiner's voice (text-to-speech) and the candidate's
  * microphone (speech recognition) for the web app.
  *
- * Voice: "sajid" = Sajid Shahriar (male), "jishad" = Zara Ahmed (female).
+ * Voice: "sajid" = Sajid Shahriar (male, Indian English voices preferred), "jishad" = Zara Ahmed (female).
+ * When the AI examiner's server has an ElevenLabs voice, the page plays that instead and this is the fallback.
  * Events go back to the page through window.testriqSpeechEvent(id, type, start, end)
  * and window.testriqListenEvent(type, text, confidence).
  */
@@ -190,7 +191,8 @@ public class SpeechBridge implements TextToSpeech.OnInitListener {
             int g = genderOf(v.getName());
             // quality: VERY_HIGH 500 → 25, HIGH 400 → 20, NORMAL 300 → 15
             int base = localeScore(l) + v.getQuality() / 20 - (v.getLatency() >= Voice.LATENCY_HIGH ? 4 : 0);
-            int m = base + (g > 0 ? 200 : g < 0 ? -200 : 0);
+            // Sajid Shahriar speaks English with a soft South Asian accent: an Indian English male voice comes first
+            int m = base + (g > 0 ? 200 : g < 0 ? -200 : 0) + ("IN".equals(l.getCountry()) ? 45 : 0);
             int fe = base + (g < 0 ? 200 : g > 0 ? -200 : 0);
             if (!needsNet) {
                 if (m > bestMaleL) { bestMaleL = m; maleLocal = v; maleLocalExact = g > 0; }

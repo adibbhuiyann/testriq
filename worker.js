@@ -11,6 +11,8 @@
    - assess   : IELTS Speaking band scores from audio recordings (older apps)
    - writing  : IELTS Writing Task 1 / Task 2 band scores
    - weekly   : a weekly IELTS band estimate from a week of practice
+   - speak    : the examiner's voice, from ElevenLabs (Sajid Shahriar; Zara Ahmed too if you
+                give her a voice). Each line is made once and kept, so repeats cost nothing.
    - account.*: cloud accounts, so progress survives reinstalling the app
                 (needs a D1 database bound as DB — see SETUP.md), password reset
                 codes by email and Google sign-in
@@ -26,14 +28,20 @@
    - MAIL_FROM   (Text)     the sender address you verified in Brevo (optional)
    - GOOGLE_CLIENT_ID (Text) your Google OAuth web client ID, for Google sign-in (optional)
    - DAILY_AI_CAP (Text)    most AI marks per day for everyone together (default 3000)
+   - ELEVENLABS_KEY (Secret) your ElevenLabs API key, for the examiner's voice (optional)
+   - SAJID_VOICE (Text)     the ElevenLabs voice ID for Sajid Shahriar (optional: without it the
+                            Worker uses the voice on your ElevenLabs account named "Sajid …")
+   - ZARA_VOICE  (Text)     the same for Zara Ahmed (optional: a voice named "Zara …"; without
+                            either, Zara keeps the phone's own voice)
+   - VOICE_MODEL (Text)     ElevenLabs model (optional, default eleven_multilingual_v2)
 
    Fair use: with the D1 database bound, each phone (and each internet address) gets a
    daily number of AI marks, so one person can't use up the free Gemini quota for everyone.
-   The Android app's origin (https://appassets.androidplatform.net) and
-   https://adibbhuiyann.github.io are always allowed.
+   The Android app's origin (https://appassets.androidplatform.net), the web app
+   (https://adibbhuiyann.github.io) and the website (https://testriq-app.github.io) are always allowed.
    ===================================================================== */
 
-const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io'];
+const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io'];
 const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
 const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
@@ -780,6 +788,83 @@ async function googleSignIn(DB, b, env, now) {
   return { ...publicUser(u, await newSession(DB, u.uid)), data: u.data || null, created, photo: str(g.picture, 500) };
 }
 
+/* ---------------------------------------------------------------- examiner voice (ElevenLabs)
+   Turns one examiner line into speech. Returns the MP3 (base64) and when each word starts, so the
+   app can underline words as they are spoken. Each line is kept (D1, and Cloudflare's cache), so
+   the same question asked again costs no ElevenLabs credits. */
+const VOICE_MODEL = 'eleven_multilingual_v2';
+const voiceIds = {};
+async function voiceFor(env, examiner) {
+  const who = examiner === 'jishad' ? 'zara' : 'sajid';
+  const set = str(who === 'zara' ? env.ZARA_VOICE : env.SAJID_VOICE, 64);
+  if (set) return set;
+  const known = voiceIds[who];
+  if (known && Date.now() - known.at < 10 * 60e3) return known.id;
+  let id = '';
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': env.ELEVENLABS_KEY } });
+    if (r.ok) {
+      const d = await r.json();
+      const v = (d.voices || []).find((x) => new RegExp('^' + who + '\\b', 'i').test(String(x.name || '').trim()));
+      id = v ? v.voice_id : '';
+    }
+  } catch {}
+  voiceIds[who] = { id, at: Date.now() };
+  return id;
+}
+async function voiceCache(env) {
+  if (!env.DB) return null;
+  try {
+    const DB = await database(env);
+    await DB.prepare('CREATE TABLE IF NOT EXISTS voices (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER)').run();
+    return DB;
+  } catch {
+    return null;
+  }
+}
+async function speakLine(b, env, req, ctx) {
+  if (!env.ELEVENLABS_KEY) throw fail(503, 'NO_VOICE_KEY', 'The examiner voice is not switched on for this server yet.');
+  const text = str(b.text, 1500).replace(/\s+/g, ' ');
+  if (!text) throw fail(400, 'NO_TEXT', 'Nothing to say.');
+  const voice = await voiceFor(env, b.examiner);
+  if (!voice) throw fail(503, 'NO_VOICE', 'No ElevenLabs voice is set for this examiner yet.');
+  const model = str(env.VOICE_MODEL, 64) || VOICE_MODEL;
+  const k = await sha256([voice, model, text].join('|'));
+  const url = 'https://voice.testriq.invalid/' + k;
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  try {
+    const hit = cache && (await cache.match(url));
+    if (hit) return { ...(await hit.json()), kept: true };
+  } catch {}
+  const DB = await voiceCache(env);
+  if (DB) {
+    const row = await DB.prepare('SELECT v FROM voices WHERE k = ?').bind(k).first().catch(() => null);
+    if (row) return { ...JSON.parse(row.v), kept: true };
+  }
+  await limit(env, req, 'speak');
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}/with-timestamps?output_format=mp3_44100_96`, {
+    method: 'POST',
+    headers: { 'xi-api-key': env.ELEVENLABS_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true } }),
+  });
+  if (!r.ok) {
+    const why = (await r.text().catch(() => '')).slice(0, 200);
+    // out of credits, a wrong key or a missing voice: the app falls back to the phone's own voice
+    throw fail(r.status === 429 ? 429 : 503, 'VOICE_FAILED', 'ElevenLabs could not make the voice: ' + why);
+  }
+  const d = await r.json();
+  const a = d.alignment || {};
+  const starts = a.character_start_times_seconds || [];
+  const same = Array.isArray(a.characters) && a.characters.join('') === text;
+  const words = [];
+  if (same) for (const m of text.matchAll(/\S+/g)) words.push([m.index, m.index + m[0].length, Math.round((starts[m.index] || 0) * 1000)]);
+  const out = { audio: d.audio_base64, type: 'audio/mpeg', words };
+  const body = JSON.stringify(out);
+  if (cache && ctx) ctx.waitUntil(cache.put(url, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=2592000' } })).catch(() => {}));
+  if (DB && ctx) ctx.waitUntil(DB.prepare('INSERT OR REPLACE INTO voices (k, v, at) VALUES (?, ?, ?)').bind(k, body, Date.now()).run().catch(() => {}));
+  return out;
+}
+
 /* ---------------------------------------------------------------- fair daily limits
    Counted per phone (the app's X-Testriq-Device id) and per internet address, in D1.
    Many people can share one address (mobile networks), so those limits are generous. */
@@ -788,6 +873,7 @@ const LIMITS = {
   voice: { device: 15, ip: 100 },
   writing: { device: 25, ip: 150 },
   followup: { device: 700, ip: 5000 },
+  speak: { device: 400, ip: 3000 },
   weekly: { device: 12, ip: 100 },
   sync: { device: 600, ip: 6000 },
   signup: { ip: 20 },
@@ -813,7 +899,7 @@ async function limit(env, req, kind) {
   checks.forEach(([who, max], i) => {
     const n = res[i]?.results?.[0]?.n || 0;
     if (n <= max) return;
-    const what = { judge: 'speaking marks', voice: 'voice marks', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', sync: 'syncs' }[kind] || 'attempts';
+    const what = { judge: 'speaking marks', voice: 'voice marks', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', speak: 'examiner voice lines', sync: 'syncs' }[kind] || 'attempts';
     const msg =
       who === 'all'
         ? "Testriq's AI examiner has reached today's limit. The on-device estimate is shown — try AI marking again tomorrow."
@@ -847,10 +933,11 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.3',
+          version: '1.0.4',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
+          speak: !!env.ELEVENLABS_KEY,
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
@@ -899,6 +986,8 @@ export default {
         }
         case 'followup':
           return json(await followup(b, env), 200, cors);
+        case 'speak':
+          return json(await speakLine(b, env, req, ctx), 200, cors);
         case 'judge':
           return json(await judge(b, env), 200, cors);
         case 'writing':

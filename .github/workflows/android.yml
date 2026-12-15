@@ -63,6 +63,9 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/bundle/release/app-release.aab "dist/Testriq-$VERSION_NAME.aab"
           cp android/app/build/outputs/apk/release/app-release.apk "dist/Testriq-$VERSION_NAME.apk"
+          # the same APK under a name that never changes, so the website can always link to
+          # https://github.com/adibbhuiyann/testriq/releases/latest/download/Testriq.apk
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/Testriq.apk"
 
       - uses: actions/upload-artifact@v4
         with:

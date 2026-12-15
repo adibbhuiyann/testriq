@@ -1087,12 +1087,14 @@ function aiEndpoint() {
 window.pickVoiceFor = function (list, examinerId) {
   var female = examinerId === "jishad";
   var femaleRe = /female|woman|girl|samantha|karen|moira|tessa|fiona|victoria|zira|susan|hazel|serena|kate|catherine|libby|sonia|natasha|neerja|heera|aria|jenny|emma|amy|-x-(gba|gbc|gbg|iob|iog|sfg|tpc|tpf|aua|auc)\b/i;
-  var maleRe = /\b(male|man|daniel|oliver|george|james|ryan|arthur|guy|david|mark|alex|fred|rishi|prabhat|thomas|aaron|liam|brian|eric)\b|-x-(gbb|gbd|rjs|iom|tpd|iol|aub|aud)\b/i;
+  var maleRe = /\b(male|man|daniel|oliver|george|james|ryan|arthur|guy|david|mark|alex|fred|rishi|prabhat|ravi|hemant|thomas|aaron|liam|brian|eric)\b|-x-(gbb|gbd|rjs|iom|tpd|iol|aub|aud|end)\b/i;
   var want = (list || []).filter(function (v) {
     return female ? femaleRe.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/i, "")) : maleRe.test(v.name) && !femaleRe.test(v.name);
   });
   var score = function (v) {
-    return (/natural|neural|online|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (/GB|UK/i.test(v.lang + v.name) ? 3 : 0);
+    var southAsian = /-IN\b|en_IN|India|rishi|prabhat|ravi|hemant/i.test(v.lang + " " + v.name);
+    // Sajid Shahriar speaks English with a soft South Asian accent, so an Indian English male voice comes first
+    return (/natural|neural|online|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (!female && southAsian ? 8 : /GB|UK/i.test(v.lang + v.name) ? 3 : 0);
   };
   want.sort(function (a, b) { return score(b) - score(a); });
   window.__maleOk = want.length > 0;
@@ -1298,9 +1300,48 @@ function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)
 function updateAudio(){if(!audioCtx)return;musicGain.gain.setTargetAtTime(state.music&&!active&&!document.hidden?state.volume/100*.25:0,audioCtx.currentTime,.3)}
 function tone(freq,duration,level=.2){const ctx=audio();if(!ctx||!state.volume||document.hidden)return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=freq;g.gain.setValueAtTime(Math.max(.0001,level*state.volume/100),ctx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+duration)}function bell(){tone(660,.6);setTimeout(()=>tone(880,.8),160)}
 let examinerSpeech=null,examinerSpeechId=0,examinerStartTimer=null;
+/* ---------- the examiner's ElevenLabs voice (worker action "speak"); see worker.js ---------- */
+const CLOUD_VOICE={off:{},audio:null,url:''};
+function cloudVoiceReady(examiner){
+ const ep=aiEndpoint(),s=window.TQ&&TQ.server;
+ return !!(ep&&s&&s.speak&&typeof Audio!=='undefined'&&!(CLOUD_VOICE.off[examiner]>Date.now()));
+}
+function stopCloudVoice(){
+ const a=CLOUD_VOICE.audio;CLOUD_VOICE.audio=null;
+ if(a){try{a.onended=a.onerror=a.onplaying=null;a.pause();a.removeAttribute('src');a.load()}catch{}}
+ if(CLOUD_VOICE.url){try{URL.revokeObjectURL(CLOUD_VOICE.url)}catch{}CLOUD_VOICE.url=''}
+}
+async function cloudSpeak(job,text,examiner,fallback){
+ const ctl=new AbortController(),wait=setTimeout(()=>ctl.abort(),9000);
+ let started=false;
+ const give=(off)=>{clearTimeout(wait);if(off)CLOUD_VOICE.off[examiner]=Date.now()+off;if(examinerSpeech===job&&!started){stopCloudVoice();fallback()}};
+ try{
+  const r=await fetch(aiEndpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'speak',text,examiner}),credentials:'omit',signal:ctl.signal});
+  if(examinerSpeech!==job){clearTimeout(wait);return}
+  // no key, no voice or no credits left: use the phone's voice for a while instead of asking again
+  if(!r.ok)return give(r.status===503||r.status===429||r.status===403?15*60e3:0);
+  const d=await r.json();clearTimeout(wait);
+  if(examinerSpeech!==job)return;
+  if(!d||!d.audio)return give(0);
+  // the audio is here: if it has not started within six seconds, the phone's voice takes over
+  clearTimeout(examinerStartTimer);examinerStartTimer=setTimeout(()=>give(0),6000);
+  const raw=atob(d.audio),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  stopCloudVoice();
+  const url=URL.createObjectURL(new Blob([bytes],{type:d.type||'audio/mpeg'})),a=new Audio(url);
+  CLOUD_VOICE.audio=a;CLOUD_VOICE.url=url;
+  a.volume=Math.max(0,Math.min(1,state.volume/100));
+  try{a.preservesPitch=true;a.playbackRate=Math.max(.5,Math.min(2,Number(state.voiceRate)||1))}catch{}
+  const words=Array.isArray(d.words)?d.words:[];let next=0;
+  const follow=()=>{if(examinerSpeech!==job||CLOUD_VOICE.audio!==a||a.paused)return;const now=a.currentTime*1000;while(next<words.length&&words[next][2]<=now){revealSpokenWord(text,words[next][0],words[next][1]);next++}requestAnimationFrame(follow)};
+  a.onplaying=()=>{if(examinerSpeech!==job)return;started=true;clearTimeout(examinerStartTimer);voiceStatus('Examiner speaking…');requestAnimationFrame(follow)};
+  a.onended=()=>{if(examinerSpeech!==job)return;clearTimeout(examinerStartTimer);voiceStatus('Your turn — record your answer.');examinerSpeech=null;stopCloudVoice();if(job.done)job.done('end')};
+  a.onerror=()=>give(0);
+  await a.play();
+ }catch(e){give(0)}
+}
 function spokenSubtitles(){return active?.test.exam==='IELTS'&&active.test.mode==='speaking'&&(!active.test.prompts||active.plannedIndex!==1)}
 function voiceStatus(message){const el=$('#voiceStatus');if(el)el.textContent=message}
-function stopExaminerVoice(){examinerSpeechId++;clearTimeout(examinerStartTimer);examinerStartTimer=null;examinerSpeech=null;try{window.TestriqSpeech?.stop()}catch{}if('speechSynthesis'in window)speechSynthesis.cancel();voiceStatus('')}
+function stopExaminerVoice(){examinerSpeechId++;clearTimeout(examinerStartTimer);examinerStartTimer=null;examinerSpeech=null;stopCloudVoice();try{window.TestriqSpeech?.stop()}catch{}if('speechSynthesis'in window)speechSynthesis.cancel();voiceStatus('')}
 function revealSpokenWord(text,start,end){if(!spokenSubtitles())return;const el=$('#examinerCaption');if(!el)return;const before=text.slice(0,start),word=text.slice(start,end);el.replaceChildren(document.createTextNode(before));const highlight=document.createElement('span');highlight.className='current-word';highlight.textContent=word;el.append(highlight)}
 // Native Android TextToSpeech calls this with actual playback range events.
 window.testriqSpeechEvent=(id,event,start=0,end=0)=>{const job=examinerSpeech;if(!job||String(job.id)!==String(id))return;if(event==='start'){clearTimeout(examinerStartTimer);voiceStatus('Examiner speaking…')}else if(event==='word'){clearTimeout(examinerStartTimer);revealSpokenWord(job.text,start,end)}else if(event==='end'){clearTimeout(examinerStartTimer);voiceStatus('Your turn — record your answer.');examinerSpeech=null;if(job.done)job.done('end')}else if(event==='error'){clearTimeout(examinerStartTimer);voiceStatus('Examiner audio could not start. Check your Android text-to-speech engine and media volume.');examinerSpeech=null;if(job.done)job.done('fail')}};
@@ -1314,6 +1355,13 @@ function speak(text,onDone){
  voiceStatus('Preparing examiner audio…');
  const fail=()=>{if(examinerSpeech!==job)return;stopExaminerVoice();voiceStatus('No examiner audio started. This APK may need the Android speech bridge. Check the device’s text-to-speech engine and media volume.');notify('Examiner voice is unavailable. Check text-to-speech support in your APK.');if(job.done)job.done('fail')};
  examinerStartTimer=setTimeout(fail,10000);
+ const examiner=active?.examinerId||state.examinerId||'sajid';
+ if(cloudVoiceReady(examiner)){cloudSpeak(job,textToRead,examiner,()=>{if(examinerSpeech!==job)return;clearTimeout(examinerStartTimer);examinerStartTimer=setTimeout(fail,10000);deviceSpeak(job,textToRead,fail)});return}
+ deviceSpeak(job,textToRead,fail);
+}
+/* The examiner's voice from the phone or browser (text-to-speech): the fallback when the ElevenLabs voice is off or fails. */
+function deviceSpeak(job,textToRead,fail){
+ const id=job.id;
  if(typeof window.TestriqSpeech?.speak==='function'){
   try{try{window.TestriqSpeech.speak(textToRead,String(id),state.volume/100,active?.examinerId||'sajid')}catch{window.TestriqSpeech.speak(textToRead,String(id),state.volume/100)}return}catch{fail();return}
  }

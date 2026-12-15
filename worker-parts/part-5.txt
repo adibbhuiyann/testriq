@@ -1,4 +1,72 @@
-// ===== Testriq worker · PART 5 of 6 — paste this right after part 4 =====
+// ===== Testriq worker · PART 5 of 7 — paste this right after part 4 =====
+async function weekly(b, env) {
+  const s = b.summary || {};
+  const prompt = `You are a senior IELTS examiner and coach. A learner has finished one week of daily practice in the Testriq app. Estimate their CURRENT IELTS Academic band for each skill and overall, from the evidence below.
+
+Rules:
+- Be realistic and strict; do not inflate. Base each skill only on its evidence. Small samples (1–2 short tests) must be treated cautiously: move towards the middle of the evidence, mark confidence "low".
+- Listening/Reading: the app gives raw accuracy and the official raw-score conversion; short practice sets are easier than a full paper, so a skill band can be up to 0.5 below the converted value when samples are small.
+- Writing/Speaking: use the examiner band scores given (AI or on-device estimates).
+- A skill with no evidence gets band null.
+- Consider consistency and trend (improving or declining) across the week.
+
+Target band: ${str(b.target, 20) || 'not set'}. Days the daily goal was completed: ${Number(b.daysCompleted) || 0} of 7.
+
+EVIDENCE:
+${JSON.stringify(s).slice(0, 12000)}
+
+Return ONLY this JSON:
+{"skills":{"listening":band or null,"reading":band or null,"writing":band or null,"speaking":band or null} (half bands allowed),
+"confidence":"low"|"medium"|"high",
+"summary":"3-4 sentences: where they stand, the gap to the target, the single most important priority",
+"skillNotes":{"listening":"1-2 sentences","reading":"...","writing":"...","speaking":"..."},
+"strengths":["..."] (2-3),"priorities":["..."] (2-4, concrete),
+"nextWeek":[{"day":"Monday","task":"..."}] (7 entries, realistic for the target)}`;
+  const { data, model } = await gemini(env, [{ text: prompt }], { temperature: 0.2, maxTokens: 5000 });
+  const skills = {};
+  for (const k of ['listening', 'reading', 'writing', 'speaking']) skills[k] = data.skills?.[k] == null ? null : band(data.skills[k]);
+  const have = Object.values(skills).filter((v) => v != null);
+  return {
+    weekly: {
+      source: 'ai',
+      model,
+      skills,
+      overall: have.length ? ieltsRound(have.reduce((a, c) => a + c, 0) / have.length) : null,
+      complete: have.length === 4,
+      confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : 'low',
+      summary: str(data.summary, 1200),
+      skillNotes: Object.fromEntries(['listening', 'reading', 'writing', 'speaking'].map((k) => [k, str(data.skillNotes?.[k], 400)])),
+      strengths: arr(data.strengths, 4).map((x) => str(x, 300)).filter(Boolean),
+      priorities: arr(data.priorities, 5).map((x) => str(x, 300)).filter(Boolean),
+      nextWeek: arr(data.nextWeek, 7).map((d) => ({ day: str(d?.day, 30), task: str(d?.task, 300) })).filter((d) => d.day && d.task),
+      created: new Date().toISOString(),
+    },
+  };
+}
+
+/* ---------------------------------------------------------------- cloud accounts (Cloudflare D1)
+   Accounts and progress are stored in a D1 database bound to this Worker as DB, so a learner
+   who deletes the app, changes phone or reinstalls can log in and get everything back.
+   Passwords are hashed with PBKDF2-SHA256 (100,000 rounds, random salt); session tokens are
+   random and only their SHA-256 hash is stored. */
+const SESSION_DAYS = 400;
+const MAX_DATA = 1_800_000;
+let schemaReady = false;
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+const randomHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const fail = (status, code, message) => Object.assign(new Error(message || code), { status, code });
+const sameText = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+};
+async function pbkdf2(password, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256);
+  return hex(bits);
+}
 async function database(env) {
   if (!env.DB) throw fail(501, 'NO_DATABASE', 'Cloud accounts are not switched on for this server yet.');
   if (!schemaReady) {
@@ -108,39 +176,4 @@ async function account(action, b, env) {
   throw fail(400, 'UNKNOWN_ACTION', 'Unknown action');
 }
 
-/* ---------------------------------------------------------------- password reset by email (Brevo) */
-const today = () => new Date().toISOString().slice(0, 10);
-async function sendMail(env, to, subject, html, text) {
-  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': env.BREVO_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: env.MAIL_NAME || 'Testriq', email: env.MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html, textContent: text }),
-  });
-  if (!r.ok) throw fail(502, 'MAIL_FAILED', 'We could not send the email right now. Please try again in a few minutes.');
-}
-const resetEmail = (name, code) => {
-  const hi = name ? `Hi ${name.replace(/[<>&"]/g, '')},` : 'Hi,';
-  return {
-    text: `${hi}\n\nYour Testriq code is ${code}\n\nEnter it in the app to choose a new password. It works for 15 minutes.\nIf you didn't ask for this, you can ignore this email — your password stays the same.\n\nTestriq · by SYMETREE`,
-    html: `<div style="font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;max-width:460px;margin:0 auto;padding:28px 24px;color:#172342"><p style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#4f6df5;font-weight:800;margin:0 0 18px">Testriq</p><p style="margin:0 0 14px">${hi}</p><p style="margin:0 0 18px">Here is your code to choose a new password:</p><p style="font-size:34px;font-weight:800;letter-spacing:.32em;margin:0 0 18px;padding:16px 0;text-align:center;background:#f1f4ff;border-radius:14px">${code}</p><p style="margin:0 0 8px;color:#5b6783;font-size:14px">Enter it in the Testriq app. It works for 15 minutes.</p><p style="margin:0;color:#5b6783;font-size:14px">If you didn't ask for this, ignore this email — your password stays the same.</p><p style="margin:26px 0 0;color:#98a2b8;font-size:12px">Testriq · by SYMETREE</p></div>`,
-  };
-};
-async function resetRequest(DB, b, env, now) {
-  if (!env.BREVO_KEY || !env.MAIL_FROM) throw fail(501, 'NO_MAIL', "Password reset by email isn't set up on this server yet.");
-  const email = cleanEmail(b.email);
-  const u = await DB.prepare('SELECT uid, name FROM users WHERE email = ?').bind(email).first();
-  if (!u) throw fail(404, 'NOT_FOUND', 'No Testriq account uses this email. Check the spelling, or create an account.');
-  const r = await DB.prepare('SELECT * FROM resets WHERE email = ?').bind(email).first();
-  if (r && now - (r.sent || 0) < 45e3) throw fail(429, 'TOO_SOON', 'We just sent a code. Please wait a minute before asking for another.');
-  if (r && r.day === today() && (r.count || 0) >= 5) throw fail(429, 'TOO_MANY_CODES', 'Too many codes today. Please try again tomorrow.');
-  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-  await DB.prepare(
-    'INSERT INTO resets (email, hash, expires, tries, sent, day, count) VALUES (?, ?, ?, 0, ?, ?, 1) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent, count = CASE WHEN resets.day = excluded.day THEN resets.count + 1 ELSE 1 END, day = excluded.day',
-  )
-    .bind(email, await sha256(email + ':' + code), now + 15 * 60e3, now, today())
-    .run();
-  const m = resetEmail(u.name || '', code);
-  await sendMail(env, email, `${code} is your Testriq code`, m.html, m.text);
-  return { ok: true, sent: true };
-}
-// ===== end of PART 5 of 6 — now paste part 6 =====
+// ===== end of PART 5 of 7 — now paste part 6 =====

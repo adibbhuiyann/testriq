@@ -1,4 +1,39 @@
-// ===== Testriq worker · PART 6 of 6 — paste this right after part 5 =====
+// ===== Testriq worker · PART 6 of 7 — paste this right after part 5 =====
+/* ---------------------------------------------------------------- password reset by email (Brevo) */
+const today = () => new Date().toISOString().slice(0, 10);
+async function sendMail(env, to, subject, html, text) {
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': env.BREVO_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ sender: { name: env.MAIL_NAME || 'Testriq', email: env.MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html, textContent: text }),
+  });
+  if (!r.ok) throw fail(502, 'MAIL_FAILED', 'We could not send the email right now. Please try again in a few minutes.');
+}
+const resetEmail = (name, code) => {
+  const hi = name ? `Hi ${name.replace(/[<>&"]/g, '')},` : 'Hi,';
+  return {
+    text: `${hi}\n\nYour Testriq code is ${code}\n\nEnter it in the app to choose a new password. It works for 15 minutes.\nIf you didn't ask for this, you can ignore this email — your password stays the same.\n\nTestriq · by SYMETREE`,
+    html: `<div style="font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;max-width:460px;margin:0 auto;padding:28px 24px;color:#172342"><p style="font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#4f6df5;font-weight:800;margin:0 0 18px">Testriq</p><p style="margin:0 0 14px">${hi}</p><p style="margin:0 0 18px">Here is your code to choose a new password:</p><p style="font-size:34px;font-weight:800;letter-spacing:.32em;margin:0 0 18px;padding:16px 0;text-align:center;background:#f1f4ff;border-radius:14px">${code}</p><p style="margin:0 0 8px;color:#5b6783;font-size:14px">Enter it in the Testriq app. It works for 15 minutes.</p><p style="margin:0;color:#5b6783;font-size:14px">If you didn't ask for this, ignore this email — your password stays the same.</p><p style="margin:26px 0 0;color:#98a2b8;font-size:12px">Testriq · by SYMETREE</p></div>`,
+  };
+};
+async function resetRequest(DB, b, env, now) {
+  if (!env.BREVO_KEY || !env.MAIL_FROM) throw fail(501, 'NO_MAIL', "Password reset by email isn't set up on this server yet.");
+  const email = cleanEmail(b.email);
+  const u = await DB.prepare('SELECT uid, name FROM users WHERE email = ?').bind(email).first();
+  if (!u) throw fail(404, 'NOT_FOUND', 'No Testriq account uses this email. Check the spelling, or create an account.');
+  const r = await DB.prepare('SELECT * FROM resets WHERE email = ?').bind(email).first();
+  if (r && now - (r.sent || 0) < 45e3) throw fail(429, 'TOO_SOON', 'We just sent a code. Please wait a minute before asking for another.');
+  if (r && r.day === today() && (r.count || 0) >= 5) throw fail(429, 'TOO_MANY_CODES', 'Too many codes today. Please try again tomorrow.');
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  await DB.prepare(
+    'INSERT INTO resets (email, hash, expires, tries, sent, day, count) VALUES (?, ?, ?, 0, ?, ?, 1) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent, count = CASE WHEN resets.day = excluded.day THEN resets.count + 1 ELSE 1 END, day = excluded.day',
+  )
+    .bind(email, await sha256(email + ':' + code), now + 15 * 60e3, now, today())
+    .run();
+  const m = resetEmail(u.name || '', code);
+  await sendMail(env, email, `${code} is your Testriq code`, m.html, m.text);
+  return { ok: true, sent: true };
+}
 async function resetConfirm(DB, b, now) {
   const email = cleanEmail(b.email);
   const code = String(b.code || '').replace(/\D/g, '');
@@ -50,139 +85,38 @@ async function googleSignIn(DB, b, env, now) {
   return { ...publicUser(u, await newSession(DB, u.uid)), data: u.data || null, created, photo: str(g.picture, 500) };
 }
 
-/* ---------------------------------------------------------------- fair daily limits
-   Counted per phone (the app's X-Testriq-Device id) and per internet address, in D1.
-   Many people can share one address (mobile networks), so those limits are generous. */
-const LIMITS = {
-  judge: { device: 30, ip: 200 },
-  voice: { device: 15, ip: 100 },
-  writing: { device: 25, ip: 150 },
-  followup: { device: 700, ip: 5000 },
-  weekly: { device: 12, ip: 100 },
-  sync: { device: 600, ip: 6000 },
-  signup: { ip: 20 },
-  login: { ip: 150 },
-  reset: { ip: 15 },
-  google: { ip: 100 },
-};
-const AI_KINDS = new Set(['judge', 'voice', 'writing', 'weekly']);
-async function limit(env, req, kind) {
-  const L = LIMITS[kind];
-  if (!env.DB || !L) return;
-  const DB = await database(env);
-  const day = today();
-  const dev = (req.headers.get('X-Testriq-Device') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 48);
-  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
-  const checks = [];
-  if (L.device && dev.length >= 8) checks.push(['d:' + dev, L.device]);
-  if (L.ip) checks.push(['i:' + ip, L.ip]);
-  if (AI_KINDS.has(kind)) checks.push(['all', Number(env.DAILY_AI_CAP) || 3000]);
-  const up = 'INSERT INTO usage (day, who, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, who, kind) DO UPDATE SET n = n + 1 RETURNING n';
-  const res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
-  if (Math.random() < 0.01) await DB.prepare('DELETE FROM usage WHERE day < ?').bind(day).run().catch(() => {});
-  checks.forEach(([who, max], i) => {
-    const n = res[i]?.results?.[0]?.n || 0;
-    if (n <= max) return;
-    const what = { judge: 'speaking marks', voice: 'voice marks', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', sync: 'syncs' }[kind] || 'attempts';
-    const msg =
-      who === 'all'
-        ? "Testriq's AI examiner has reached today's limit. The on-device estimate is shown — try AI marking again tomorrow."
-        : `You've reached today's limit of ${max} AI ${what}. It resets at midnight (GMT). The on-device estimate is shown for now.`;
-    throw Object.assign(new Error(kind === 'signup' || kind === 'login' || kind === 'reset' || kind === 'google' ? 'Too many attempts from this network today. Please try again tomorrow.' : msg), {
-      status: 429,
-      code: 'DAILY_LIMIT',
-      limit: true,
-    });
-  });
+/* ---------------------------------------------------------------- examiner voice (ElevenLabs)
+   Turns one examiner line into speech. Returns the MP3 (base64) and when each word starts, so the
+   app can underline words as they are spoken. Each line is kept (D1, and Cloudflare's cache), so
+   the same question asked again costs no ElevenLabs credits. */
+const VOICE_MODEL = 'eleven_multilingual_v2';
+const voiceIds = {};
+async function voiceFor(env, examiner) {
+  const who = examiner === 'jishad' ? 'zara' : 'sajid';
+  const set = str(who === 'zara' ? env.ZARA_VOICE : env.SAJID_VOICE, 64);
+  if (set) return set;
+  const known = voiceIds[who];
+  if (known && Date.now() - known.at < 10 * 60e3) return known.id;
+  let id = '';
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': env.ELEVENLABS_KEY } });
+    if (r.ok) {
+      const d = await r.json();
+      const v = (d.voices || []).find((x) => new RegExp('^' + who + '\\b', 'i').test(String(x.name || '').trim()));
+      id = v ? v.voice_id : '';
+    }
+  } catch {}
+  voiceIds[who] = { id, at: Date.now() };
+  return id;
 }
-const ACCOUNT_KIND = { 'account.signup': 'signup', 'account.login': 'login', 'account.resetRequest': 'reset', 'account.resetConfirm': 'login', 'account.google': 'google', 'account.pull': 'sync', 'account.push': 'sync' };
-
-/* ---------------------------------------------------------------- router */
-export default {
-  async fetch(req, env, ctx) {
-    const origin = req.headers.get('Origin') || '';
-    const allowed = [...DEFAULT_ORIGINS, ...(env.ALLOWED || '').split(',').map((x) => x.trim()).filter(Boolean)];
-    const ok = !origin || allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const cors = {
-      'Access-Control-Allow-Origin': ok && origin ? origin : allowed[0],
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Testriq-Device, X-Testriq-App',
-      'Access-Control-Max-Age': '86400',
-      Vary: 'Origin',
-    };
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (!ok) return json({ error: 'Origin not allowed' }, 403, cors);
-    if (req.method === 'GET') {
-      return json(
-        {
-          ok: true,
-          service: 'Testriq AI examiner',
-          version: '1.0.3',
-          configured: !!env.GEMINI_KEY,
-          accounts: !!env.DB,
-          voice: !!env.GEMINI_KEY,
-          reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
-          google: !!(env.DB && env.GOOGLE_CLIENT_ID),
-          limits: !!env.DB,
-          models: SCORING_MODELS,
-        },
-        200,
-        cors,
-      );
-    }
-    if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405, cors);
-    // Only Testriq talks to this server: the app and website (their origins) or a client that names itself.
-    const app = req.headers.get('X-Testriq-App') || '';
-    if (!origin && !/^testriq\/\d/.test(app)) return json({ error: 'Unknown client' }, 403, cors);
-    try {
-      const type = req.headers.get('Content-Type') || '';
-      if (type.includes('multipart/form-data')) {
-        if (Number(req.headers.get('Content-Length') || 0) > 7_000_000) return json({ error: 'Request too large' }, 413, cors);
-        const form = await req.formData();
-        const action = form.get('action');
-        if (action === 'judgeVoice') {
-          await limit(env, req, 'voice');
-          return json(await judgeVoice(form, env, ctx), 200, cors);
-        }
-        if (action !== 'assess') return json({ error: 'Unknown action' }, 400, cors);
-        await limit(env, req, 'voice');
-        return json(await assessAudio(form, env), 200, cors);
-      }
-      const text = await req.text();
-      if (text.length > 400_000) return json({ error: 'Request too large' }, 413, cors);
-      let b;
-      try {
-        b = JSON.parse(text);
-      } catch {
-        return json({ error: 'Bad JSON' }, 400, cors);
-      }
-      if (typeof b.action === 'string' && b.action.startsWith('account.')) {
-        if (ACCOUNT_KIND[b.action]) await limit(env, req, ACCOUNT_KIND[b.action]);
-        return json(await account(b.action, b, env), 200, cors);
-      }
-      const KIND = { ping: 'followup', followup: 'followup', judge: 'judge', writing: 'writing', weekly: 'weekly' };
-      if (KIND[b.action]) await limit(env, req, KIND[b.action]);
-      switch (b.action) {
-        case 'ping': {
-          const r = await gemini(env, [{ text: 'Return {"ok":true}' }], { fast: true, maxTokens: 20, timeout: 15000 });
-          return json({ ok: true, model: r.model }, 200, cors);
-        }
-        case 'followup':
-          return json(await followup(b, env), 200, cors);
-        case 'judge':
-          return json(await judge(b, env), 200, cors);
-        case 'writing':
-          return json(await writing(b, env), 200, cors);
-        case 'weekly':
-          return json(await weekly(b, env), 200, cors);
-        default:
-          return json({ error: 'Unknown action' }, 400, cors);
-      }
-    } catch (e) {
-      const status = e.status || 500;
-      return json({ error: String(e.message || e).slice(0, 300), code: e.code || undefined, limit: e.limit || undefined }, status, cors);
-    }
-  },
-};
-
-// ===== end of PART 6 of 6 — the whole worker is in. Tap Deploy. =====
+async function voiceCache(env) {
+  if (!env.DB) return null;
+  try {
+    const DB = await database(env);
+    await DB.prepare('CREATE TABLE IF NOT EXISTS voices (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER)').run();
+    return DB;
+  } catch {
+    return null;
+  }
+}
+// ===== end of PART 6 of 7 — now paste part 7 =====

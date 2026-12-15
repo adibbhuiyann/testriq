@@ -103,6 +103,21 @@ Learners tap **Continue with Google**, choose their Google account, and come str
 5. In Cloudflare, open the `testriq` Worker → **Settings → Variables and Secrets → Add** → Type **Text**, name `GOOGLE_CLIENT_ID`, value = the same Client ID → **Deploy**.
 6. Check it: the Worker address shows `"google": true`. Rebuild the app (it builds by itself after the commit). The welcome screen now has **Continue with Google**. It opens a secure Chrome tab with Google's button, then returns to the app.
 
+## Sajid's voice (ElevenLabs, optional, 10 minutes)
+
+Sajid Shahriar can speak with a real ElevenLabs voice: a young man with a soft South Asian accent. The app asks the Worker for each line, the Worker gets it from ElevenLabs and keeps it, so a question asked again costs nothing. Without this step, or when ElevenLabs is out of credits, the app uses the phone's own voice (an Indian English male voice when the phone has one).
+
+1. Sign in at **elevenlabs.io** → **Voices → Create a voice → Voice design**. Paste this description:
+   `A 24-year-old young man from Bangladesh speaking clear, accurate English with a gentle South Asian accent. Soft, calm and friendly, like a patient young teacher. Clean studio recording, natural pace, crisp pronunciation.`
+   Listen to the previews, pick the one you like and save it with the name **Sajid Shahriar**.
+2. **Developers → API keys → Create API key**, name `Testriq worker`. Allow **Text to Speech** and **Voices (read)**. Copy the key.
+3. Cloudflare → the `testriq` Worker → **Settings → Variables and Secrets → Add** → Type **Secret**, name `ELEVENLABS_KEY`, value = the key → **Deploy**.
+4. Check it: the Worker address shows `"speak": true`. Open any IELTS speaking test and tap **Test voice**.
+
+The Worker finds the voice by its name (it must start with "Sajid"). To choose a voice by ID instead, add a **Text** variable `SAJID_VOICE`. Zara Ahmed works the same way with a voice named "Zara …" or `ZARA_VOICE`; without one she keeps the phone's voice.
+
+ElevenLabs' free plan gives 10,000 characters a month and is for non-commercial use; before launching on Google Play, move to a paid plan (Starter or above) so the voice may be used in a published app.
+
 ## 7. Optional: Firebase instead of the Testriq server
 
 Not needed if you did steps 4–6. Firebase is an alternative home for accounts, with Facebook sign-in. When Firebase is set up, it is used for accounts instead of the Worker.

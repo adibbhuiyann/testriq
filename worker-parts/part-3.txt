@@ -1,4 +1,49 @@
-// ===== Testriq worker · PART 3 of 6 — paste this right after part 2 =====
+// ===== Testriq worker · PART 3 of 7 — paste this right after part 2 =====
+/* ---------------------------------------------------------------- speaking: shape the answer */
+function shapeSpeaking(data, { typed, exam = 'IELTS', source }) {
+  const keys = ['fluency', 'vocabulary', 'grammar', 'pronunciation'];
+  const crit = keys.map((key) => {
+    const c = arr(data.criteria, 8).find((x) => x && x.key === key) || {};
+    let score = wholeBand(c.score);
+    if (key === 'pronunciation' && typed) score = null;
+    return {
+      key,
+      score,
+      observation: str(c.observation, 900) || 'No observation was returned.',
+      practice: str(c.practice, 500) || 'Keep practising this skill with new questions.',
+    };
+  });
+  const scored = crit.map((c) => c.score).filter((s) => s != null);
+  const overall = scored.length ? ieltsRound(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+  const sufficient = data.sufficientEvidence !== false;
+  return {
+    version: 3,
+    source,
+    exam,
+    scale: 9,
+    audioAssessed: source === 'audio-ai',
+    sufficientEvidence: sufficient,
+    confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : sufficient ? 'medium' : 'low',
+    overall,
+    summary: str(data.summary, 900) || 'Your speaking has been assessed against the four IELTS criteria.',
+    criteria: crit,
+    strengths: arr(data.strengths, 5).map((s) => str(s, 300)).filter(Boolean),
+    improvements: arr(data.improvements, 5)
+      .map((i) => ({ issue: str(i?.issue, 120), evidence: str(i?.evidence, 400), action: str(i?.action, 400) }))
+      .filter((i) => i.issue && i.action),
+    corrections: arr(data.corrections, 8)
+      .map((c) => ({ said: str(c?.said, 300), better: str(c?.better, 300), why: str(c?.why, 200) }))
+      .filter((c) => c.said && c.better),
+    plan: arr(data.plan, 7)
+      .map((p) => ({ day: str(p?.day, 40), task: str(p?.task, 400) }))
+      .filter((p) => p.day && p.task),
+    limitations: arr(data.limitations, 5).map((s) => str(s, 300)).filter(Boolean),
+    nextBandTips: str(data.nextBandTips, 600),
+    vocabulary: vocabList(data.vocabulary),
+    created: new Date().toISOString(),
+  };
+}
+
 const SPEAKING_OUTPUT = `Return ONLY this JSON:
 {"criteria":[{"key":"fluency","observation":"2-3 sentences quoting evidence (write this FIRST, then decide the score)","score":3-9 whole number,"practice":"one specific exercise"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","observation":"...","score":whole number or null,...}],
 "summary":"3 sentences: overall level, the main reason, the most important next step",
@@ -68,78 +113,4 @@ ${SPEAKING_OUTPUT}`;
 }
 
 /* ---------------------------------------------------------------- assess (audio) */
-async function assessAudio(form, env) {
-  const files = form.getAll('audio').filter((f) => f && typeof f.arrayBuffer === 'function');
-  if (!files.length) throw Object.assign(new Error('No audio received'), { status: 400 });
-  let total = 0;
-  const parts = [];
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('metadata') || '[]');
-  } catch {}
-  for (const [i, f] of files.entries()) {
-    const buf = await f.arrayBuffer();
-    total += buf.byteLength;
-    if (total > 14_000_000) throw Object.assign(new Error('Audio too large'), { status: 413 });
-    parts.push({ text: `Recording ${i + 1} — question: ${str(meta[i]?.question, 400) || 'speaking task'}` });
-    parts.push({ inline_data: { mime_type: (f.type || 'audio/wav').split(';')[0], data: toBase64(buf) } });
-  }
-  const prompt = `You are ${EXAMINERS[form.get('examinerId')] || EXAMINERS.sajid}, a certified IELTS Speaking examiner. Listen to the candidate's recordings and assess them.
-Transcribe what you hear, then judge Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation FROM THE AUDIO (pronunciation must be judged from what you hear: sounds, word stress, rhythm, intonation, chunking).
-
-${SPEAKING_DESCRIPTORS}
-
-${CALIBRATION.replace(/- The transcript comes from automatic speech recognition[^\n]*\n/, '').replace(/- Pronunciation from text[^\n]*\n/, '')}
-
-Candidate's own transcript (may be incomplete): ${str(form.get('transcript'), 6000) || '(none)'}
-
-${SPEAKING_OUTPUT.replace('"limitations"', '"transcript":"what you heard, all recordings","limitations"')}`;
-  const { data, model } = await gemini(env, [{ text: prompt }, ...parts], { temperature: 0.2, maxTokens: 7000, timeout: 85000 });
-  const a = shapeSpeaking(data, { typed: false, source: 'audio-ai', exam: str(form.get('exam'), 10) || 'IELTS' });
-  a.transcript = str(data.transcript, 16000);
-  a.model = model;
-  if (!a.limitations.length) a.limitations = ['A practice estimate from an AI examiner, not an official IELTS result.'];
-  return { assessment: a };
-}
-
-/* ---------------------------------------------------------------- judge with the recorded answers
-   The app sends one WAV (all answers, 16 kHz mono, at most about 2 minutes). It is passed to
-   Gemini's file store as it arrived — no re-encoding here, which keeps the Worker's CPU time tiny —
-   used for this one marking, then deleted. */
-const GEMINI = 'https://generativelanguage.googleapis.com';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function uploadAudio(env, blob) {
-  const mime = 'audio/wav';
-  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': env.GEMINI_KEY,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(blob.size),
-      'X-Goog-Upload-Header-Content-Type': mime,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: 'testriq-speaking-answers' } }),
-  });
-  const url = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !url) throw fail(502, 'UPLOAD_FAILED', `The recording could not be prepared for marking (${start.status}).`);
-  const up = await fetch(url, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': env.GEMINI_KEY, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: blob,
-  });
-  const d = await up.json().catch(() => ({}));
-  let f = d.file;
-  if (!up.ok || !f || !f.uri) throw fail(502, 'UPLOAD_FAILED', `The recording could not be uploaded for marking (${up.status}).`);
-  for (let k = 0; k < 8 && f.state === 'PROCESSING'; k++) {
-    await wait(700);
-    const r = await fetch(`${GEMINI}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
-    if (r.ok) f = await r.json();
-  }
-  if (f.state === 'FAILED') throw fail(502, 'UPLOAD_FAILED', 'The recording could not be read.');
-  return { name: f.name, uri: f.uri, mime: f.mimeType || mime };
-}
-const deleteAudio = (env, name) => fetch(`${GEMINI}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_KEY } }).catch(() => {});
-
-// ===== end of PART 3 of 6 — now paste part 4 =====
+// ===== end of PART 3 of 7 — now paste part 4 =====
