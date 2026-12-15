@@ -1,0 +1,294 @@
+/* Built from web.src.css by scoping every rule to :root.tq-web. Edit the source, not this file. */
+/* Hallmark · shape: the website's system laid over the app (testriq-app.github.io): its header, its centred stage beside each head, its paper cards · genre: playful · theme: custom, the website's own · job: practise · idea: "the app is the website's test day, opened" · vibe: "exam objects afloat, glossy, chalk paper, bold serif"
+ * paper: oklch(96.8% 0.008 266) chalk, oklch(20.9% 0.041 268) navy · accent: oklch(52% 0.21 266), the app's signal blue · display: Gloock · body: Hanken Grotesk · outlier: Newsreader, for passages and questions · hero: the welcome screen is the website's home hero, the sign-in card in place of its button · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V5 · weakest: R, an app restyled from outside its own CSS; every rule is scoped to :root.tq-web, so the Android app keeps its look, and !important is used only against the app's own inline styles and !important rules */
+/* Hallmark · waive 38iii · the .wl-hero h1 em rule takes the app's coloured word back to the heading's own ink, it adds no accent · web.js replaces that heading with the website's scrambling one */
+/* Hallmark · waive 24b · the two off-scale values are the 3D band's height, clamped between 180px and 270px so the scene fits a phone screen above the headline · every other space is on the 4px scale */
+/* Hallmark · waive 80 · web/stage.js builds the objects as three.js geometry, the same scene as the website; the empty-screen stills are drawn by it, no image file stands in · the user asked for the website's 3D animation and illustration in the app */
+/* Testriq on the web: the website's look (testriq-app.github.io) laid over the app.
+   Gloock for headings, Hanken Grotesk for text, Newsreader for questions; chalk paper with a fine grain;
+   the app's navy as ink and its signal blue as the one accent. Every rule here is scoped to :root.tq-web
+   by build.py, so the Android app, which never sets that class, keeps its own look. */
+
+/* ---------- tokens ---------- */
+:root.tq-web {
+  --w-paper: oklch(96.8% 0.008 266); --w-paper-2: oklch(93.2% 0.014 266); --w-paper-3: oklch(88.6% 0.02 266); --w-card: oklch(98.9% 0.004 266);
+  --w-ink: oklch(20.9% 0.041 268); --w-ink-2: oklch(34% 0.045 268); --w-muted: oklch(47% 0.04 268); --w-rule: oklch(84% 0.022 266);
+  --w-night: oklch(20.9% 0.041 268); --w-night-2: oklch(26.6% 0.061 265); --w-on-night: oklch(95.5% 0.012 266); --w-on-night-2: oklch(80% 0.035 266); --w-rule-night: oklch(36% 0.05 266);
+  --w-accent: oklch(52% 0.21 266); --w-accent-ink: oklch(98.5% 0.006 266); --w-accent-hi: oklch(78% 0.11 266); --w-accent-wash: oklch(93% 0.035 266);
+  --w-easy: oklch(78% 0.15 158); --w-hard: oklch(87% 0.16 92); --w-advanced: oklch(76% 0.15 58); --w-expert: oklch(57% 0.2 25);
+  --w-good: oklch(48% 0.12 158); --w-good-wash: oklch(94% 0.05 158); --w-bad: oklch(52% 0.19 27); --w-bad-wash: oklch(95% 0.035 27);
+  --w-display: "Gloock", ui-serif, Georgia, serif; --w-body: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif; --w-read: "Newsreader", ui-serif, Georgia, serif;
+  --w-r-card: 22px; --w-r-tile: 16px; --w-r-input: 14px; --w-pill: 999px;
+  --w-ease: cubic-bezier(0.16, 1, 0.3, 1); --w-short: 220ms; --w-micro: 120ms;
+  --w-grain: 0.05;
+  /* the app's own variables, pointed at the website's colours */
+  --bg: var(--w-paper); --surface: var(--w-card); --surface2: var(--w-paper-2); --ink: var(--w-ink); --muted: var(--w-muted); --line: var(--w-rule);
+  --blue: var(--w-accent); --violet: var(--w-accent); --good: var(--w-good); --bad: var(--w-bad);
+  --acc1: var(--w-accent); --acc2: var(--w-accent); --card-shadow: none;
+  /* what the 3D objects are made of (web/stage.js reads these): the website's own names and values,
+     the same in the dark theme, because a yellow pencil stays yellow at night */
+  --color-paper: oklch(96.8% 0.008 266); --color-paper-2: oklch(93.2% 0.014 266); --color-paper-3: oklch(88.6% 0.02 266);
+  --color-ink: oklch(20.9% 0.041 268); --color-ink-2: oklch(34% 0.045 268);
+  --color-accent: oklch(52% 0.21 266); --color-accent-hi: oklch(78% 0.11 266);
+  --color-easy: oklch(78% 0.15 158); --color-medium: oklch(52% 0.21 266); --color-hard: oklch(87% 0.16 92);
+  --color-advanced: oklch(76% 0.15 58); --color-expert: oklch(57% 0.2 25);
+  --color-wood: oklch(82% 0.07 72); --color-steel: oklch(86% 0.012 266);
+  --font-display: "Gloock", ui-serif, Georgia, serif; --font-body: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+:root.tq-web[data-theme=dark] {
+  --w-paper: oklch(17.5% 0.036 268); --w-paper-2: oklch(22% 0.045 266); --w-paper-3: oklch(27% 0.055 265); --w-card: oklch(20.5% 0.042 267);
+  --w-ink: oklch(95.5% 0.012 266); --w-ink-2: oklch(86% 0.025 266); --w-muted: oklch(76% 0.035 266); --w-rule: oklch(33% 0.05 266);
+  --w-accent: oklch(70% 0.14 266); --w-accent-ink: oklch(17% 0.04 268); --w-accent-wash: oklch(28% 0.07 266);
+  --w-good: oklch(74% 0.13 158); --w-good-wash: oklch(28% 0.06 158); --w-bad: oklch(70% 0.16 27); --w-bad-wash: oklch(28% 0.06 27);
+  --w-grain: 0.07;
+}
+
+/* ---------- base ---------- */
+:root.tq-web { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+:root.tq-web body { background: var(--w-paper); color: var(--w-ink); font-family: var(--w-body); font-size: 16px; line-height: 1.5; }
+:root.tq-web body::before { display: none; }
+:root.tq-web body::after { content: ""; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; opacity: var(--w-grain); background-size: 200px 200px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 9 -4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
+:root.tq-web button, :root.tq-web input, :root.tq-web select, :root.tq-web textarea { font-family: var(--w-body); }
+:root.tq-web h1, :root.tq-web h2 { font-family: var(--w-display); font-weight: 400; letter-spacing: -0.02em; text-wrap: balance; }
+:root.tq-web h3 { font-family: var(--w-body); font-weight: 600; letter-spacing: -0.005em; text-wrap: balance; }
+:root.tq-web p, :root.tq-web li, :root.tq-web small { text-wrap: pretty; }
+:root.tq-web :is(button, a, input, textarea, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--w-accent); outline-offset: 3px; }
+:root.tq-web ::selection { background: var(--w-accent-wash); color: var(--w-ink); }
+:root.tq-web { scrollbar-color: var(--w-paper-3) transparent; }
+:root.tq-web .w-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root.tq-web .w-word { display: inline-block; white-space: nowrap; }
+:root.tq-web .w-word .g { font-family: var(--w-body); font-weight: 600; font-style: normal; color: var(--w-accent); }
+
+/* labels: the body face, a step smaller, sentence case, never tracked capitals */
+:root.tq-web :is(.eyebrow, .tag, .navlabel, .wl-kicker, .gv-sec-top small, .tagk, .t-tag, .grouptitle, .infocard span, .sgroup > h3, .nb-tag, .rv-card > small, .lj-band small) { font-family: var(--w-body); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.875rem; color: var(--w-muted); }
+:root.tq-web .pill { font-family: var(--w-body); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; padding: 4px 12px; border-radius: var(--w-pill); background: var(--w-paper-2); color: var(--w-ink-2); }
+
+/* ---------- chrome ---------- */
+:root.tq-web header { background: var(--w-paper); border-bottom: 1px solid var(--w-rule); }
+:root.tq-web .brandword svg stop { stop-color: var(--w-ink); }
+:root.tq-web .brandword svg path, :root.tq-web .wl-word svg path { fill: var(--w-ink); }
+:root.tq-web .brand small { letter-spacing: 0; text-transform: none; font-size: 0.75rem; font-weight: 600; color: var(--w-muted); }
+:root.tq-web .brandmark { background: var(--w-ink); box-shadow: none; border-radius: 10px; font-family: var(--w-display); letter-spacing: 0; }
+:root.tq-web :is(.iconbtn, .homebtn, .backbtn, .backlink) { background: transparent; border: 1px solid var(--w-rule); border-radius: var(--w-pill); box-shadow: none; color: var(--w-ink); transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease); }
+:root.tq-web :is(.iconbtn, .homebtn, .backbtn, .backlink):hover { background: var(--w-paper-2); border-color: var(--w-ink); }
+:root.tq-web .avatar, :root.tq-web .pfpic { background: var(--w-ink); background-image: none; color: var(--w-paper); }
+:root.tq-web[data-theme=dark] .sidebar-note { border: 1px solid var(--w-rule); }
+:root.tq-web .layout { gap: 40px; }
+:root.tq-web .navlabel { padding: 0 16px; font-size: 0.8125rem; }
+:root.tq-web .navbtn { border-radius: var(--w-pill); padding: 12px 16px; color: var(--w-ink-2); font-weight: 500; font-size: 0.9375rem; box-shadow: none; transition: background-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease); }
+:root.tq-web .navbtn:hover { background: var(--w-paper-2); color: var(--w-ink); box-shadow: none; }
+:root.tq-web .navbtn.active, :root.tq-web .navbtn[aria-current=page] { background: var(--w-ink); color: var(--w-paper); box-shadow: none; }
+:root.tq-web .sidebar-note { background: var(--w-night); color: var(--w-on-night); border-radius: var(--w-r-card); box-shadow: none; }
+:root.tq-web .sidebar-note b { font-family: var(--w-display); font-weight: 400; font-size: 1.25rem; line-height: 1.1; letter-spacing: -0.01em; }
+:root.tq-web .sidebar-note p { color: var(--w-on-night-2); }
+:root.tq-web .bottomnav { background: color-mix(in oklab, var(--w-paper) 92%, transparent); border-top: 1px solid var(--w-rule); box-shadow: none; backdrop-filter: blur(12px); }
+:root.tq-web .bottomnav .navbtn, :root.tq-web .bottomnav .navbtn:hover, :root.tq-web .bottomnav .navbtn.active, :root.tq-web .bottomnav .navbtn[aria-current=page] { background: transparent; box-shadow: none; color: var(--w-muted); font-weight: 600; font-size: 0.6875rem; letter-spacing: 0; border-radius: 12px; }
+:root.tq-web .bottomnav .navbtn.active, :root.tq-web .bottomnav .navbtn[aria-current=page] { color: var(--w-ink); }
+:root.tq-web .bottomnav .navbtn span[aria-hidden] { border-radius: var(--w-pill); transition: background-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease); }
+:root.tq-web .bottomnav .navbtn.active span[aria-hidden], :root.tq-web .bottomnav .navbtn[aria-current=page] span[aria-hidden] { background: var(--w-ink); color: var(--w-paper); }
+:root.tq-web footer { color: var(--w-muted); letter-spacing: 0; font-size: 0.8125rem; }
+
+/* ---------- controls ---------- */
+:root.tq-web .btn { border-radius: var(--w-pill); font-family: var(--w-body); font-weight: 600; letter-spacing: 0; box-shadow: none; transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease); }
+:root.tq-web .btn:active:not(:disabled) { transform: scale(0.97); }
+:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary) { background: var(--w-accent); border: 1px solid var(--w-accent); color: var(--w-accent-ink); box-shadow: none; }
+:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary):hover:not(:disabled) { background: color-mix(in oklab, var(--w-accent) 84%, var(--w-ink)); }
+:root.tq-web :is(.btn.ghost, .ghost) { background: transparent; border: 1px solid var(--w-ink); color: var(--w-ink); box-shadow: none; }
+:root.tq-web :is(.btn.ghost, .ghost):hover:not(:disabled) { background: var(--w-paper-2); }
+:root.tq-web .btn.white { background: var(--w-paper); color: var(--w-ink); border: 1px solid var(--w-paper); box-shadow: none; }
+:root.tq-web .btn.danger, :root.tq-web .danger.btn { background: transparent; border: 1px solid var(--w-bad); color: var(--w-bad); }
+:root.tq-web .chip { border-radius: var(--w-pill); border: 1px solid var(--w-rule); background: transparent; color: var(--w-ink-2); font-weight: 600; box-shadow: none; }
+:root.tq-web .chip.active, :root.tq-web .chip[aria-pressed=true] { background: var(--w-ink); border-color: var(--w-ink); color: var(--w-paper); }
+:root.tq-web .seg { background: var(--w-paper-2); border-radius: var(--w-pill); padding: 4px; border: 0; }
+:root.tq-web .segb { border-radius: var(--w-pill); font-weight: 600; }
+:root.tq-web .segb.on { background: var(--w-ink); color: var(--w-paper); box-shadow: none; }
+:root.tq-web input:not([type=checkbox]):not([type=radio]):not([type=range]), :root.tq-web textarea, :root.tq-web select { border-radius: var(--w-r-input); border: 1px solid var(--w-rule); background: var(--w-card); color: var(--w-ink); }
+:root.tq-web .switch { accent-color: var(--w-accent); }
+
+/* ---------- surfaces: flat paper, a hairline rule, no glow ---------- */
+:root.tq-web :is(.panel, .coursecard, .seccard, .foldercard, .classrow, .testcard, .infocard, .goal-card, .acct-card, .resume-card, .continue, .stat, .esttile, .band-tile, .examiner-option, .target-opt, .libgroup, .quitcard, .sgroup, .rv-card, .tq-banner, .report-banner, .weekly-cta, .practice-plan) { box-shadow: none; border: 1px solid var(--w-rule); background: var(--w-card); background-image: none; backdrop-filter: none; }
+:root.tq-web :is(.panel, .coursecard, .seccard, .foldercard, .goal-card, .acct-card, .resume-card, .continue, .infocard, .sgroup, .rv-card, .weekly-cta, .practice-plan) { border-radius: var(--w-r-card); }
+:root.tq-web :is(.classrow, .testcard, .stat, .esttile, .band-tile, .examiner-option, .target-opt, .libgroup) { border-radius: var(--w-r-tile); }
+:root.tq-web :is(.coursecard, .seccard, .foldercard, .classrow, .testcard, .examiner-option, .target-opt).clickable, :root.tq-web :is(.coursecard, .seccard, .foldercard, .classrow) { transition: border-color var(--w-short) var(--w-ease), background-color var(--w-short) var(--w-ease), transform var(--w-short) var(--w-ease); }
+:root.tq-web :is(.coursecard, .seccard, .foldercard, .classrow, .testcard, .examiner-option, .target-opt):hover { border-color: var(--w-ink); box-shadow: none; transform: none; }
+:root.tq-web .panel h3, :root.tq-web .coursecard h3, :root.tq-web .seccard h3, :root.tq-web .foldercard h3 { font-family: var(--w-body); font-weight: 600; }
+:root.tq-web .muted { color: var(--w-muted); }
+/* no coloured stripes on the edge of a card: a hairline all round, as on the website */
+:root.tq-web :is(.goal-card, .tq-banner)::before { display: none; }
+:root.tq-web .panel.continue { border-left: 1px solid var(--w-rule); }
+:root.tq-web .tq-greet .g-emoji { background: var(--w-paper-2); box-shadow: none; }
+:root.tq-web .tq-greet b { font-weight: 600; }
+:root.tq-web .tq-greet .g-streak { background: var(--w-paper-2); color: var(--w-ink); box-shadow: none; font-weight: 600; }
+
+/* course and skill icons: one ink tile, the glyph on paper, instead of a gradient each */
+:root.tq-web :is(.courseIcon, .secicon, .nb-home-ic, .lib-ic, .g-ic) { background: var(--w-ink) !important; color: var(--w-paper) !important; box-shadow: none !important; border-radius: 12px; }
+:root.tq-web .courseIcon.big { border-radius: 18px; }
+:root.tq-web :is(.seccard.wide .secicon, .foldercard.full .fnum) { background: var(--w-accent) !important; color: var(--w-accent-ink) !important; }
+:root.tq-web .fnum, :root.tq-web .cnum { font-family: var(--w-display); font-weight: 400; border-radius: 12px; background: var(--w-paper-2); color: var(--w-ink); }
+:root.tq-web .doneTick { background: var(--w-good); color: var(--w-paper); }
+
+/* empty screens: the drawn icon gives way to a 3D object once it is drawn; a plain card around it */
+:root.tq-web .tq-empty { border: 1px solid var(--w-rule); background: var(--w-card); border-radius: var(--w-r-card); }
+:root.tq-web .tq-empty h3 { font-family: var(--w-display); font-weight: 400; font-size: 1.5625rem; letter-spacing: -0.01em; }
+:root.tq-web .tq-empty p { color: var(--w-ink-2); font-size: 1rem; }
+:root.tq-web .tq-empty-art.w-still { width: 160px; height: 160px; }
+:root.tq-web .tq-empty-art.w-still img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--w-short) var(--w-ease); }
+:root.tq-web .tq-empty-art.w-still.is-drawn img { opacity: 1; }
+:root.tq-web .tq-empty-art.w-still.is-drawn > :not(img) { display: none; }
+:root.tq-web .tq-empty-art :is(.b1, .b2) { display: none; }
+
+/* ---------- the big bands: navy fields, like the website's ---------- */
+:root.tq-web :is(.hero, .course-hero, .profilehero, .panel.profilehero) { background: var(--w-night); background-image: none; color: var(--w-on-night); border: 0; border-radius: var(--w-r-card); box-shadow: none; }
+:root.tq-web :is(.hero, .course-hero, .profilehero)::before, :root.tq-web :is(.hero, .course-hero, .profilehero)::after { display: none; }
+:root.tq-web :is(.hero, .course-hero, .profilehero) h1 { font-family: var(--w-display); font-weight: 400; letter-spacing: -0.02em; line-height: 1.02; }
+:root.tq-web .hero h1 { font-size: clamp(2.25rem, 2.2vw + 1.2rem, 3.5rem); }
+:root.tq-web :is(.hero, .course-hero, .profilehero) :is(p, .muted, small) { color: var(--w-on-night-2); }
+:root.tq-web :is(.hero, .course-hero, .profilehero) .eyebrow { color: var(--w-accent-hi); }
+:root.tq-web :is(.seccard.wide, .foldercard.full) { background: var(--w-night); color: var(--w-on-night); border-color: var(--w-night); }
+:root.tq-web :is(.seccard.wide, .foldercard.full) :is(p, small, .muted, .secmeta) { color: var(--w-on-night-2); }
+:root.tq-web :is(.seccard.wide, .foldercard.full):hover { border-color: var(--w-accent); }
+
+/* page heads */
+:root.tq-web .pagehead h1 { font-family: var(--w-display); font-weight: 400; font-size: clamp(2rem, 1.6vw + 1.3rem, 3rem); letter-spacing: -0.02em; line-height: 1.04; background: none; -webkit-text-fill-color: currentColor; color: var(--w-ink); }
+:root.tq-web .pagehead p { color: var(--w-ink-2); font-size: 1.0625rem; }
+:root.tq-web .sectiontitle h2, :root.tq-web .panel h2 { font-family: var(--w-display); font-weight: 400; letter-spacing: -0.015em; }
+:root.tq-web .crumbbar, :root.tq-web .crumb { font-weight: 600; }
+
+/* progress and rings: solid signal blue */
+:root.tq-web :is(.progress span, .minibar span, .qclock span, .nb-meter i.on, .lj-bars i::after, .lj-trail .trail i) { background: var(--w-accent) !important; }
+:root.tq-web .progress, :root.tq-web .minibar { background: var(--w-paper-3); border-radius: var(--w-pill); }
+:root.tq-web .ring-fg { stroke: var(--w-accent); }
+:root.tq-web :is(.timer, .qclock, .stat b, .esttile b, .mock-count, .cnum, .fnum, .day-pill) { font-variant-numeric: tabular-nums; }
+
+/* ---------- the test runner ---------- */
+:root.tq-web dialog#practice { background: var(--w-paper); color: var(--w-ink); }
+:root.tq-web .modalhead { background: var(--w-paper); border-bottom: 1px solid var(--w-rule); box-shadow: none; }
+:root.tq-web .modalhead b { font-family: var(--w-body); font-weight: 600; }
+:root.tq-web .option { border-radius: var(--w-r-input); border: 1px solid var(--w-rule); background: var(--w-card) !important; box-shadow: none; font-size: 1.0625rem; transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease); }
+:root.tq-web .option:hover { background: var(--w-paper-2) !important; }
+:root.tq-web .option.selected { border-color: var(--w-ink); }
+:root.tq-web .option.correct { border-color: var(--w-good); background: var(--w-good-wash) !important; }
+:root.tq-web .option.incorrect { border-color: var(--w-bad); background: var(--w-bad-wash) !important; }
+:root.tq-web .optkey { border-radius: 10px; background: var(--w-paper-2); color: var(--w-ink); font-weight: 600; box-shadow: none; }
+:root.tq-web .option.selected .optkey { background: var(--w-ink); color: var(--w-paper); }
+:root.tq-web .option.correct .optkey { background: var(--w-good); color: var(--w-paper); }
+:root.tq-web .option.incorrect .optkey { background: var(--w-bad); color: var(--w-paper); }
+:root.tq-web .qdot { background: var(--w-paper-3); }
+:root.tq-web .qdot.on, :root.tq-web .qdot.done, :root.tq-web .qdot.current { background: var(--w-accent); }
+:root.tq-web .explain { border-radius: var(--w-r-tile); border: 1px solid var(--w-rule); background: var(--w-paper-2); box-shadow: none; }
+:root.tq-web :is(.passage, .rpassage) { font-family: var(--w-read); font-size: 1.125rem; line-height: 1.65; font-optical-sizing: auto; }
+:root.tq-web :is(.passage, .rpassage) :is(h2, h3, h4) { font-family: var(--w-display); font-weight: 400; }
+
+/* ---------- welcome: the website's hero, the sign-in card in place of its one action ---------- */
+:root.tq-web .welcome { background: var(--w-paper); color: var(--w-ink); }
+:root.tq-web .wl-bg, :root.tq-web .wl-grid, :root.tq-web .wl-kicker, :root.tq-web .wl-points { display: none; }
+:root.tq-web .wl-brand { display: flex !important; flex-direction: row; align-items: center; gap: 12px; }
+:root.tq-web .wl-brand .wl-word, :root.tq-web .wl-brand small { display: none; }
+:root.tq-web .wl-brand::before { content: ""; width: 36px; height: 36px; border-radius: 10px; background: url("icon-96.png") center / cover; flex-shrink: 0; }
+:root.tq-web .wl-brand::after { content: "Testriq"; font-family: var(--w-display); font-size: 1.5625rem; line-height: 1; letter-spacing: -0.01em; color: var(--w-ink); }
+:root.tq-web .wl-hero { margin-bottom: 24px; }
+:root.tq-web .wl-hero h1 { font-family: var(--w-display); font-weight: 400; color: var(--w-ink); letter-spacing: -0.022em; line-height: 0.98; font-size: clamp(2.25rem, 2.4vw + 1.3rem, 4.25rem); margin: 0 0 20px; overflow-wrap: break-word; min-width: 0; }
+:root.tq-web .wl-hero h1 em { font-style: normal; color: inherit; background: none; -webkit-text-fill-color: currentColor; }
+:root.tq-web .wl-hero p { color: var(--w-ink-2); font-size: 1.125rem; line-height: 1.5; max-width: 30rem; }
+:root.tq-web .wl-card { background: var(--w-card); background-image: none; border: 1px solid var(--w-rule); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--w-r-card); color: var(--w-ink); padding: 20px; }
+:root.tq-web .wl-btn { border-radius: var(--w-pill); font-weight: 600; letter-spacing: 0; box-shadow: none; min-height: 52px; font-size: 1rem; transition: background-color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease); }
+:root.tq-web .wl-btn:active { transform: scale(0.97); }
+:root.tq-web .wl-primary { background: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web .wl-primary:hover { background: color-mix(in oklab, var(--w-accent) 84%, var(--w-ink)); }
+:root.tq-web .wl-outline, :root.tq-web .wl-social { background: transparent; border: 1px solid var(--w-ink); color: var(--w-ink); }
+:root.tq-web .wl-outline:hover, :root.tq-web .wl-social:hover { background: var(--w-paper-2); }
+:root.tq-web .wl-link, :root.tq-web .wl-inline { color: var(--w-ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; min-height: 44px; }
+:root.tq-web .wl-legal .wl-inline { min-height: 0; }
+:root.tq-web .wl-or { color: var(--w-muted); }
+:root.tq-web .wl-or::before, :root.tq-web .wl-or::after { background: var(--w-rule); }
+:root.tq-web .wl-tabs { background: var(--w-paper-2); border-radius: var(--w-pill); }
+:root.tq-web .wl-tabs button { border-radius: var(--w-pill); color: var(--w-ink-2); font-weight: 600; transition: background-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease); }
+:root.tq-web .wl-tabs button.on { background: var(--w-ink); color: var(--w-paper); }
+:root.tq-web .wl-tab-ink { display: none; }
+:root.tq-web .wl-field { color: var(--w-ink); font-weight: 600; font-size: 0.875rem; }
+:root.tq-web .wl-field label { color: var(--w-ink); font-weight: 600; letter-spacing: 0; text-transform: none; }
+:root.tq-web .wl-field input { background: var(--w-card) !important; color: var(--w-ink) !important; border: 1px solid var(--w-muted) !important; border-radius: var(--w-r-input) !important; }
+:root.tq-web .wl-field input::placeholder { color: var(--w-muted); }
+:root.tq-web .wl-field input:focus { border-color: var(--w-ink) !important; box-shadow: none; outline: 2px solid var(--w-accent); outline-offset: 2px; }
+:root.tq-web .wl-eye { background: var(--w-paper-2); color: var(--w-ink); border-radius: var(--w-pill); font-weight: 600; }
+:root.tq-web .wl-h3 { font-family: var(--w-display); font-weight: 400; font-size: 1.5625rem; letter-spacing: -0.01em; }
+:root.tq-web .wl-sub { color: var(--w-ink-2); }
+:root.tq-web .wl-note, :root.tq-web .wl-legal { color: var(--w-muted); }
+:root.tq-web .wl-msg { color: var(--w-bad); }
+:root.tq-web .wl-msg.ok { color: var(--w-good); }
+:root.tq-web .wl-mono { background: var(--w-paper-2); color: var(--w-ink); font-family: var(--w-body); }
+:root.tq-web .wl-spinner { border-color: var(--w-paper-3); border-top-color: var(--w-accent); }
+
+/* the opening screen: the website's mark on paper */
+:root.tq-web #splash { background: var(--w-paper) !important; color: var(--w-ink); }
+:root.tq-web .splash-word svg, :root.tq-web .splash-inner .splash-tag, :root.tq-web .splash-inner p { display: none; }
+:root.tq-web .splash-word { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+:root.tq-web .splash-word::before { content: ""; width: 72px; height: 72px; border-radius: 20px; background: url("icon-96.png") center / cover; }
+:root.tq-web .splash-word::after { content: "Testriq"; font-family: var(--w-display); font-size: 3rem; line-height: 1; letter-spacing: -0.015em; color: var(--w-ink); }
+:root.tq-web .splash-inner .loading { background: var(--w-accent) !important; height: 2px; }
+:root.tq-web .splash-inner small { color: var(--w-muted); font-size: 0.875rem; letter-spacing: 0; }
+
+/* the stage beside the card on a computer, a band over the headline on a phone */
+:root.tq-web .w-stage { pointer-events: none; }
+:root.tq-web .w-stage .stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+:root.tq-web .w-stage--welcome { position: absolute; z-index: 0; left: 0; right: 0; top: calc(76px + var(--sat, 0px)); height: clamp(180px, 30svh, 270px); }
+:root.tq-web .welcome .wl-inner { z-index: 1; }
+:root.tq-web .welcome .wl-hero { margin-top: calc(clamp(180px, 30svh, 270px) + 12px); }
+@media (min-width: 1000px) {
+  :root.tq-web .welcome { justify-content: flex-start; }
+  :root.tq-web .welcome .wl-inner { width: min(560px, 44vw); margin-left: max(40px, calc((100vw - 1240px) / 2)); justify-content: center; padding-top: 40px; padding-bottom: 40px; }
+  :root.tq-web .welcome .wl-brand { position: absolute; top: 32px; left: 22px; }
+  :root.tq-web .welcome .wl-hero { margin-top: 64px; }
+  :root.tq-web .w-stage--welcome { position: fixed; top: 0; bottom: 0; height: auto; left: max(46vw, calc(max(40px, (100vw - 1240px) / 2) + 580px)); right: 0; }
+}
+
+/* a quiet switch for the motion, as on the website */
+:root.tq-web .w-motion { position: absolute; right: 16px; bottom: 16px; z-index: 2; pointer-events: auto; min-height: 44px; padding: 0 20px; border-radius: var(--w-pill); border: 1px solid var(--w-ink); background: var(--w-paper); color: var(--w-ink); font: 600 0.875rem/1 var(--w-body); transition: background-color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease); }
+:root.tq-web .w-motion:hover { background: var(--w-paper-2); }
+:root.tq-web .w-motion:active { transform: scale(0.97); }
+@media (max-width: 999px) { :root.tq-web .w-motion { bottom: 4px; right: 12px; min-height: 40px; padding: 0 16px; } }
+
+/* ---------- the dashboard and course heads: paper heroes with the stage beside them ---------- */
+:root.tq-web :is(.hero, .course-hero).w-hero { position: relative; isolation: isolate; background: transparent; color: var(--w-ink); border: 0; border-radius: 0; padding: 40px 0 36px; min-height: 380px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; overflow: visible; }
+:root.tq-web :is(.hero, .course-hero).w-hero > .w-stage { position: absolute; z-index: -1; top: -12px; bottom: -12px; right: -40px; width: 58%; }
+:root.tq-web :is(.hero, .course-hero).w-hero > :not(.w-stage) { position: relative; max-width: 50%; }
+:root.tq-web .w-hero :is(.eyebrow, .courseIcon, .ring) { display: none; }
+:root.tq-web .w-hero h1 { color: var(--w-ink); font-size: clamp(2.5rem, 2.4vw + 1.4rem, 4.5rem); line-height: 0.98; margin: 0 0 20px; overflow-wrap: break-word; min-width: 0; }
+:root.tq-web .w-hero :is(p, .muted, small) { color: var(--w-ink-2); font-size: 1.125rem; line-height: 1.5; max-width: 32rem; }
+:root.tq-web .w-hero .actions { margin-top: 8px; gap: 12px; }
+:root.tq-web .w-hero .btn { min-height: 52px; padding: 0 28px; font-size: 1rem; }
+:root.tq-web .w-hero .btn.white { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web .w-hero .btn.white:hover { background: color-mix(in oklab, var(--w-accent) 84%, var(--w-ink)); }
+:root.tq-web .w-hero .btn.glass { background: transparent; border: 1px solid var(--w-ink); color: var(--w-ink); }
+:root.tq-web .w-hero .btn.glass:hover { background: var(--w-paper-2); }
+:root.tq-web .course-hero.w-hero .ch-main { display: block; }
+:root.tq-web .course-hero.w-hero h1 { font-size: clamp(2.5rem, 2.2vw + 1.4rem, 4.25rem); }
+@media (max-width: 860px) {
+  :root.tq-web :is(.hero, .course-hero).w-hero { min-height: 0; padding: clamp(200px, 34vw, 270px) 0 28px; }
+  :root.tq-web :is(.hero, .course-hero).w-hero > .w-stage { width: auto; left: -12px; right: -12px; bottom: auto; height: clamp(200px, 34vw, 270px); }
+  :root.tq-web :is(.hero, .course-hero).w-hero > :not(.w-stage) { max-width: 100%; }
+}
+
+/* ---------- the header: the website's mark and its exam switch ---------- */
+:root.tq-web header { display: flex; align-items: center; gap: 16px; }
+:root.tq-web .brandword { display: none; }
+:root.tq-web .w-mark { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-family: var(--w-display); font-size: 1.5625rem; line-height: 1; letter-spacing: -0.01em; color: var(--w-ink); }
+:root.tq-web .w-mark img { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; }
+:root.tq-web .w-exams { display: flex; gap: 2px; padding: 4px; margin: 0 auto; border-radius: var(--w-pill); background: var(--w-paper-2); }
+:root.tq-web .w-exams button { min-height: 44px; padding: 0 24px; border: 0; border-radius: var(--w-pill); background: transparent; color: var(--w-ink); font: 600 0.9375rem/1 var(--w-body); transition: background-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease); }
+:root.tq-web .w-exams button:hover { background: var(--w-paper-3); }
+:root.tq-web .w-exams button[aria-current=page] { background: var(--w-ink); color: var(--w-paper); }
+:root.tq-web .actions .iconbtn, :root.tq-web .actions .avatar { width: 44px; height: 44px; }
+@media (max-width: 860px) { :root.tq-web .w-exams { display: none; } }
+
+/* ---------- reading the question: the website's serif, set to be read ---------- */
+:root.tq-web .question { font-family: var(--w-read); font-weight: 500; font-size: clamp(1.25rem, 0.6vw + 1.05rem, 1.5rem); line-height: 1.4; letter-spacing: 0; font-optical-sizing: auto; text-wrap: pretty; }
+:root.tq-web .timer { background: transparent; border: 1px solid var(--w-rule); border-radius: var(--w-pill); color: var(--w-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- motion preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root.tq-web .btn, :root.tq-web .navbtn, :root.tq-web .option, :root.tq-web .coursecard, :root.tq-web .seccard, :root.tq-web .foldercard, :root.tq-web .classrow, :root.tq-web .testcard, :root.tq-web .examiner-option, :root.tq-web .target-opt, :root.tq-web :is(.iconbtn, .homebtn, .backbtn, .backlink) { transition: none; }
+  :root.tq-web .btn:active:not(:disabled), :root.tq-web .wl-btn:active, :root.tq-web .w-motion:active { transform: none; }
+  :root.tq-web .wl-btn, :root.tq-web .w-motion, :root.tq-web .w-exams button, :root.tq-web .wl-tabs button { transition: none; }
+}
