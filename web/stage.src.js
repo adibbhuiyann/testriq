@@ -469,7 +469,7 @@ async function show(el, name) {
 }
 
 /* ---------- spot stills: one object, drawn once, for the empty screens ---------- */
-const POSES = { die: [0.5, -0.7, 0.08], notebook: [0.55, -0.32, 0.06], stopwatch: [0.12, -0.38, 0.06], mic: [0.1, -0.35, -0.3] };
+const POSES = { die: [0.5, -0.7, 0.08], notebook: [0.55, -0.32, 0.06], stopwatch: [0.12, -0.38, 0.06], mic: [0.1, -0.35, -0.3], headphones: [0.18, 0.5, 0.05], headset: [0.18, 0.5, 0.05], book: [0.35, -0.55, 0.12], pencil: [0.2, -0.3, 0.75], triangle: [0.25, -1.2, 0.08] };
 const stills = {};
 function still(spec, px = 320) {
   if (stills[spec]) return stills[spec];
@@ -511,10 +511,173 @@ function still(spec, px = 320) {
   return stills[spec];
 }
 
+/* ---------- small stages inside a test ----------
+   One object turning slowly on a test's start card, and the band die that tumbles in and lands on the
+   score when the results appear. Each has its own small renderer (the big stage sleeps while a test is
+   open), draws only while its element is on screen, and lets go of everything once the element leaves.
+   With reduced motion each draws one still frame in its final pose. */
+function shadowDisc(radius) {
+  const tex = canvasTex(128, 128, (x, w, h) => {
+    const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, 'rgba(10, 16, 40, 0.42)');
+    g.addColorStop(0.55, 'rgba(10, 16, 40, 0.16)');
+    g.addColorStop(1, 'rgba(10, 16, 40, 0)');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  });
+  const m = new Mesh(new CircleGeometry(radius, 40), new MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1 }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+function miniStage(el, make3d, animate) {
+  let r;
+  try { r = new WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return null; }
+  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  r.toneMapping = ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.05;
+  const sc = new Scene();
+  const pm = new PMREMGenerator(r);
+  sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  sc.environmentIntensity = 0.75;
+  const keyLight = new DirectionalLight(new Color(1, 1, 1), 1.7);
+  keyLight.position.set(-4, 7, 6);
+  sc.add(keyLight, new HemisphereLight(C.paper, C.ink2, 0.55));
+  const cam = new PerspectiveCamera(28, 1, 0.1, 100);
+  const c = r.domElement;
+  c.setAttribute('aria-hidden', 'true');
+  c.className = 'stage-canvas';
+  el.appendChild(c);
+  const it = make3d(sc, cam);
+  let t = 0, last = 0, raf = 0, seen = true, gone = false;
+  const still = () => reduced || motion().paused || root.classList.contains('rm');
+  const size = () => {
+    const b = el.getBoundingClientRect();
+    const w = Math.max(1, b.width), h = Math.max(1, b.height);
+    r.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+  };
+  const paint = () => { animate(it, still() ? 1000 : t); r.render(sc, cam); el.classList.add('is-live'); };
+  const frame = (now) => {
+    raf = 0;
+    if (!el.isConnected) { dispose(); return; }
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now; t += dt;
+    paint();
+    if (seen && !document.hidden && !still()) raf = requestAnimationFrame(frame);
+  };
+  const go = () => { if (!raf && !gone && !still()) { last = 0; raf = requestAnimationFrame(frame); } };
+  const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; go(); });
+  const ro = new ResizeObserver(() => { size(); paint(); });
+  const onVis = () => go();
+  const watch = setInterval(() => { if (!el.isConnected) dispose(); }, 1500);
+  function dispose() {
+    if (gone) return;
+    gone = true;
+    cancelAnimationFrame(raf);
+    clearInterval(watch);
+    io.disconnect(); ro.disconnect();
+    document.removeEventListener('visibilitychange', onVis);
+    sc.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      mats.forEach((m) => { Object.values(m).forEach((v) => v && v.isTexture && v.dispose()); m.dispose(); });
+    });
+    if (sc.environment) sc.environment.dispose();
+    pm.dispose();
+    r.dispose();
+    r.forceContextLoss();
+    c.remove();
+  }
+  io.observe(el);
+  ro.observe(el);
+  document.addEventListener('visibilitychange', onVis);
+  size();
+  paint();
+  go();
+  return { dispose };
+}
+
+const ease = (p) => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
+
+/* one object of test day, turning slowly: headphones for listening, a book for reading, and so on */
+function spin(el, spec) {
+  if (!el || !MAKE[spec] && !/^(tile|key):/.test(spec)) return null;
+  return miniStage(el, (sc, cam) => {
+    const obj = make(spec);
+    obj.position.sub(new Box3().setFromObject(obj).getCenter(new Vector3()));
+    const g = new Group();
+    g.add(obj);
+    const [ax, ay, az] = POSES[spec] || [0.3, -0.5, 0.1];
+    g.rotation.set(ax, ay, az);
+    const holder = new Group();
+    holder.add(g);
+    sc.add(holder);
+    g.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(g);
+    const radius = box.getSize(new Vector3()).length() / 2;
+    const floor = shadowDisc(radius * 0.7);
+    floor.position.y = -radius * 0.86;
+    sc.add(floor);
+    const dist = radius / Math.sin((14 * Math.PI) / 180) * 1.18;
+    cam.position.set(0, dist * 0.16, dist);
+    cam.lookAt(0, -radius * 0.08, 0);
+    return { holder, floor, radius, rest: [ax, ay, az], g };
+  }, ({ holder, floor, radius, rest, g }, t) => {
+    const enter = ease(t / 1.1);
+    holder.scale.setScalar(0.72 + 0.28 * enter);
+    holder.position.y = radius * (0.06 * Math.sin((t * Math.PI * 2) / 5.5) + 0.25 * (1 - enter));
+    g.rotation.set(rest[0] + 0.08 * Math.sin((t * Math.PI * 2) / 7), rest[1] + (1 - enter) * -1.4 + 0.35 * Math.sin((t * Math.PI * 2) / 10), rest[2] + 0.05 * Math.sin((t * Math.PI * 2) / 9));
+    floor.material.opacity = 0.85 - 0.25 * Math.max(0, holder.position.y / radius);
+    floor.scale.setScalar(1 - 0.15 * Math.max(0, holder.position.y / radius));
+  });
+}
+
+/* the band die: it tumbles in, bounces twice and settles with the score on the face toward you */
+function die(el, value, { sub = 'band' } = {}) {
+  if (!el) return null;
+  value = String(value || '').trim();
+  if (!value) return null;
+  return miniStage(el, (sc, cam) => {
+    const band = sub === 'band';
+    const others = band ? ['9', '4', '7', '5', '6', '8'].filter((n) => n !== value.split('.')[0]) : ['A', 'B', 'C', 'D', '✓'];
+    const fill = (n) => plastic(new Color(1, 1, 1), { map: glyphTex(n, '--color-paper', '--color-ink', { scale: 0.62, sub: band ? 'band' : '' }) });
+    const front = plastic(new Color(1, 1, 1), { map: glyphTex(value, '--color-paper', '--color-ink', { scale: value.length > 3 ? 0.44 : value.length > 2 ? 0.52 : 0.62, sub }) });
+    const mats = [fill(others[0]), fill(others[1]), fill(others[2]), fill(others[3]), front, fill(others[4] || others[0])];
+    const cube = new Mesh(new RoundedBoxGeometry(1.6, 1.6, 1.6, 6, 0.26), mats);
+    const holder = new Group();
+    holder.add(cube);
+    sc.add(holder);
+    const floor = shadowDisc(1.35);
+    floor.position.y = -1.32;
+    sc.add(floor);
+    cam.position.set(0, 1.1, 8.2);
+    cam.lookAt(0, -0.1, 0);
+    const rnd = seeded(value.length * 131 + value.charCodeAt(0));
+    return { holder, cube, floor, kick: [-Math.PI * 2 * 1.25 - rnd(), Math.PI * 2 * 1.5 + rnd(), 0.8 + rnd() * 0.6] };
+  }, ({ holder, cube, floor, kick }, t) => {
+    const fall = 0.6, settle = 1.9;
+    let y;
+    if (t < fall) y = 3.2 * (1 - (t / fall) ** 2);
+    else { const b = t - fall; y = 0.55 * Math.exp(-b * 4.2) * Math.abs(Math.sin(b * 7.5)); }
+    const after = Math.max(0, t - settle);
+    holder.position.y = y + 0.06 * Math.sin(after * 1.3) * Math.min(1, after);
+    const left = 1 - ease(t / settle);
+    const idle = Math.min(1, after);
+    cube.rotation.set(0.36 + kick[0] * left + 0.04 * Math.sin(after * 0.8) * idle, -0.5 + kick[1] * left + 0.08 * Math.sin(after * 0.6) * idle, kick[2] * left);
+    const land = t > fall ? Math.exp(-(t - fall) * 12) : 0;
+    cube.scale.set(1 + 0.08 * land, 1 - 0.12 * land, 1 + 0.08 * land);
+    const h = Math.max(0, holder.position.y);
+    floor.material.opacity = Math.max(0.15, 0.9 - h * 0.22);
+    floor.scale.setScalar(Math.max(0.45, 1 - h * 0.14));
+  });
+}
+
 window.testriqStage = {
   show,
   sync,
   still,
+  spin,
+  die,
   get host() { return host; },
   /* ?poster: a still of the current host, for checks */
   snap: () => { draw(); return canvas ? canvas.toDataURL('image/webp', 0.86) : ''; },

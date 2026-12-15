@@ -243,6 +243,108 @@
   }
   doc.addEventListener('testriq-stage-ready', () => spots());
 
+  /* ---------- inside a test ----------
+     The start card of a full test shows the skill's object turning in 3D; quizzes keep a small 3D still of
+     it afloat beside the exam tag; each new question turns in like a card; an answer pops or shakes; and
+     the results open with the band die tumbling in to land on the score while the number counts up. */
+  const SKILL_OBJ = [[/listening/i, 'headphones'], [/reading/i, 'book'], [/writing/i, 'pencil'], [/speaking/i, 'mic'], [/math/i, 'triangle'], [/english/i, 'book'], [/grammar|vocabulary/i, 'notebook'], [/overall|mock/i, 'stopwatch']];
+  const objFor = (text) => (SKILL_OBJ.find(([re]) => re.test(text || '')) || [0, 'die'])[1];
+  const calm = () => reduced || motion.paused || doc.documentElement.classList.contains('rm');
+  let lastQuestion = '';
+  let turnTimer = 0;
+  function turn(body) {
+    if (calm()) return;
+    body.classList.remove('w-turn');
+    void body.offsetWidth;
+    body.classList.add('w-turn');
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => body.classList.remove('w-turn'), 900);
+  }
+  function countUp(el) {
+    if (!el || el.dataset.counted) return;
+    el.dataset.counted = '1';
+    const text = el.textContent.trim();
+    el.dataset.final = text;
+    const m = /^(\d+(?:\.\d+)?)(.*)$/.exec(text);
+    if (!m || calm()) return;
+    const to = parseFloat(m[1]), places = (m[1].split('.')[1] || '').length, rest = m[2];
+    const t0 = performance.now(), dur = 1100;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = (to * e).toFixed(places) + rest;
+      if (p < 1 && el.isConnected) requestAnimationFrame(step);
+      else el.textContent = text;
+    };
+    requestAnimationFrame(step);
+  }
+  function scoreDie(body) {
+    const band = $('.band-tile strong', body) || $('.esttile strong', body);
+    const plain = $('.resultScore', body);
+    const el = band || plain;
+    const value = el ? (el.dataset.final || el.textContent).trim() : '';
+    let host = $('.w-die', body);
+    if (!el || !/\d/.test(value)) { if (host) host.remove(); return; }
+    if (host && host.dataset.value === value) return;
+    if (host) host.remove();
+    host = doc.createElement('div');
+    host.className = 'w-die';
+    host.dataset.value = value;
+    host.setAttribute('aria-hidden', 'true');
+    const banner = band && band.closest('.report-banner');
+    if (banner) banner.insertBefore(host, band.closest('.band-tile'));
+    else { const head = $('.scorehead', body); if (!head) return; head.appendChild(host); }
+    countUp(el);
+    if (band && plain && band !== plain) countUp(plain);
+    turn(body);
+    if (!stageApi()) { loadStage(); return; }
+    stageApi().die(host, value, { sub: band ? 'band' : 'score' });
+  }
+  function startCard(body) {
+    const intro = $('.secintro', body);
+    if (!intro || $('.w-spin', intro)) return;
+    const host = doc.createElement('div');
+    host.className = 'w-spin';
+    host.setAttribute('aria-hidden', 'true');
+    host.dataset.spec = objFor(($('.pill', intro) || intro).textContent);
+    intro.prepend(host);
+    if (!stageApi()) { loadStage(); return; }
+    stageApi().spin(host, host.dataset.spec);
+  }
+  function floater(body) {
+    const top = $('.testtop', body);
+    if (!top || $('.w-float', top) || !$('.qhead, .writeprompt', body)) return;
+    const img = doc.createElement('img');
+    img.className = 'w-float';
+    img.alt = '';
+    img.width = img.height = 56;
+    img.dataset.spec = objFor(($('.pill', top) || top).textContent);
+    const pill = $('.pill', top);
+    if (pill) pill.after(img); else top.prepend(img);
+    if (!stageApi()) { loadStage(); return; }
+    stageApi().still(img.dataset.spec).then((url) => { if (url && img.isConnected) { img.src = url; img.classList.add('is-drawn'); } });
+  }
+  function inTest() {
+    const body = $('#modalBody');
+    if (!body || !$('#practice[open]')) { lastQuestion = ''; return; }
+    startCard(body);
+    floater(body);
+    scoreDie(body);
+    const q = /Question\s+(\d+)\s+of\s+(\d+)/.exec(($('.qhead', body) || {}).textContent || '');
+    const key = q ? (($('#dialogTitle') || {}).textContent || '') + '#' + q[1] : '';
+    if (key && key !== lastQuestion) { if (lastQuestion) turn(body); lastQuestion = key; }
+  }
+  let testFrame = 0;
+  const inTestSoon = () => { if (!testFrame) testFrame = requestAnimationFrame(() => { testFrame = 0; inTest(); }); };
+  doc.addEventListener('testriq-stage-ready', inTestSoon);
+  let answeredTimer = 0;
+  doc.addEventListener('click', (e) => {
+    const body = $('#modalBody');
+    if (!body || calm() || !e.target.closest('#modalBody .option')) return;
+    body.classList.add('w-answered');
+    clearTimeout(answeredTimer);
+    answeredTimer = setTimeout(() => body.classList.remove('w-answered'), 700);
+  });
+
   /* ---------- links from the website: ?open=ielts, ?open=ielts/speaking/s1/first, ?open=tests ---------- */
   const OPEN_KEY = 'testriq-open';
   (function keepDeepLink() {
@@ -304,7 +406,9 @@
     const main = $('#main');
     if (main) new MutationObserver(() => { header(); pages(); spots(); sentenceCase(main); placeStage(); }).observe(main, { childList: true });
     const dlg = $('#practice');
-    if (dlg) new MutationObserver(() => stageApi() && stageApi().sync()).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    if (dlg) new MutationObserver(() => { if (stageApi()) stageApi().sync(); inTestSoon(); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    const mb = $('#modalBody');
+    if (mb) new MutationObserver(inTestSoon).observe(mb, { childList: true, subtree: true });
     const card = $('#wlCard');
     if (card) new MutationObserver(() => sentenceCase(card)).observe(card, { childList: true, subtree: true });
     placeStage();

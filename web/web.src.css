@@ -285,3 +285,76 @@ header { display: flex; align-items: center; gap: 16px; }
   .btn:active:not(:disabled), .wl-btn:active { transform: none; }
   .wl-btn, .w-exams button, .wl-tabs button { transition: none; }
 }
+
+/* ---------- dark: the website's paper at night ----------
+   Selected things wear a soft blue wash with a fine ring instead of a white slab, icon tiles sit on
+   a lifted surface, and the logo keeps a hairline edge so it does not sink into the navy. */
+[data-theme=dark] :is(.navbtn.active, .navbtn[aria-current=page], .chip.active, .chip[aria-pressed=true], .segb.on, .wl-tabs button.on, .w-exams button[aria-current=page]) { background: var(--w-accent-wash); color: var(--w-ink); border-color: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--w-accent) 50%, transparent); }
+[data-theme=dark] .bottomnav :is(.navbtn.active, .navbtn[aria-current=page]) span[aria-hidden] { background: var(--w-accent-wash); color: var(--w-ink); }
+[data-theme=dark] .option.selected .optkey { background: var(--w-accent); color: var(--w-accent-ink); }
+[data-theme=dark] :is(.courseIcon, .secicon, .nb-home-ic, .lib-ic, .g-ic) { background: var(--w-paper-3) !important; color: var(--w-accent-hi) !important; }
+[data-theme=dark] .w-mark img, [data-theme=dark] .wl-brand::before, [data-theme=dark] .splash-word::before { box-shadow: 0 0 0 1px var(--w-rule); }
+[data-theme=dark] .sidebar-note { background: var(--w-paper-2); }
+[data-theme=dark] .sidebar-note .btn.white { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-ink); }
+[data-theme=dark] :is(.navbtn:hover, .chip:hover) { background: var(--w-paper-2); }
+
+/* switching between light and dark: the new look opens as a circle from the switch (index.html) */
+html::view-transition-old(root), html::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---------- inside a test: 3D objects and motion (web.js, stage.js) ---------- */
+.secintro { position: relative; }
+.secintro > :is(h2, .infochips) { padding-right: 176px; }
+.w-spin { position: absolute; top: -10px; right: 0; width: 168px; height: 150px; pointer-events: none; opacity: 0; transition: opacity 400ms var(--w-ease); }
+.w-spin.is-live { opacity: 1; }
+.w-spin canvas, .w-die canvas { width: 100%; height: 100%; display: block; }
+.w-float { width: 56px; height: 56px; margin-left: 8px; opacity: 0; transition: opacity 400ms var(--w-ease); animation: w-bob 6s ease-in-out infinite; }
+.w-float.is-drawn { opacity: 1; }
+.testtop { align-items: center; }
+.testtop .w-float + * { margin-left: auto; }
+@keyframes w-bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+.scorehead { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.scorehead > .w-die { margin-left: auto; }
+.w-die { width: 190px; height: 190px; flex-shrink: 0; opacity: 0; transition: opacity 300ms var(--w-ease); }
+.w-die.is-live { opacity: 1; }
+/* the result banner: the website's night panel, so the band reads at a glance (its old white text sat on a white card) */
+.report-banner { align-items: center; background: var(--w-night); border-color: var(--w-night); color: var(--w-on-night); border-radius: var(--w-r-card); }
+.report-banner :is(h2, h3, b) { color: var(--w-on-night); }
+.report-banner :is(p, .eyebrow, small, span) { color: var(--w-on-night-2); }
+.report-banner .band-tile { background: color-mix(in oklch, var(--w-on-night) 7%, transparent); border-color: var(--w-rule-night); }
+.report-banner .band-tile strong { color: var(--w-on-night); font-family: var(--w-display); font-weight: 400; letter-spacing: -0.02em; }
+[data-theme=dark] .report-banner { background: var(--w-paper-3); border-color: var(--w-rule); }
+.report-banner > .w-die { width: 150px; height: 150px; margin-left: auto; }
+.resultScore, .band-tile strong, .esttile strong { font-variant-numeric: tabular-nums; }
+
+/* a new question turns in like a card; the results arrive in a short cascade */
+.w-turn :is(.qhead, .question, .passage, .listenbox, .writeprompt, .option, .qfoot, .explain, .scorehead, .timeline, .report-banner, .reviewitem) { animation: w-turn-in 520ms var(--w-ease) backwards; transform-origin: 50% 0; }
+.w-turn .option:nth-of-type(2), .w-turn .reviewitem:nth-of-type(2) { animation-delay: 45ms; }
+.w-turn .option:nth-of-type(3), .w-turn .reviewitem:nth-of-type(3) { animation-delay: 90ms; }
+.w-turn .option:nth-of-type(4), .w-turn .reviewitem:nth-of-type(4) { animation-delay: 135ms; }
+.w-turn .option:nth-of-type(n+5), .w-turn .reviewitem:nth-of-type(n+5) { animation-delay: 180ms; }
+.w-turn .qfoot, .w-turn .timeline { animation-delay: 160ms; }
+@keyframes w-turn-in { from { opacity: 0; transform: perspective(900px) rotateX(9deg) translateY(14px); } }
+
+/* an answer: the right one lifts, a wrong one shakes its head */
+.w-answered .option.correct { animation: w-pop 440ms var(--w-ease) backwards; }
+.w-answered .option.incorrect { animation: w-shake 400ms ease-in-out backwards; }
+@keyframes w-pop { 0% { transform: scale(0.98); } 55% { transform: scale(1.014); } 100% { transform: none; } }
+@keyframes w-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.option { transition: transform var(--w-micro) var(--w-ease), background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease); }
+.option:active:not(:disabled) { transform: scale(0.985); }
+
+/* the last seconds of a timer breathe */
+:is(.timer, .qtimer).warn { animation: w-breathe 1s ease-in-out infinite; }
+@keyframes w-breathe { 50% { transform: scale(1.06); } }
+
+@media (max-width: 40rem) {
+  .w-spin { width: 104px; height: 96px; top: -6px; }
+  .secintro > :is(h2, .infochips) { padding-right: 104px; }
+  .w-die { width: 140px; height: 140px; }
+  .report-banner > .w-die { width: 104px; height: 104px; }
+  .w-float { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-turn *, .w-answered *, .w-float, :is(.timer, .qtimer).warn { animation: none !important; }
+}
+:root.rm :is(.w-turn *, .w-answered *, .w-float, .timer.warn, .qtimer.warn) { animation: none !important; }

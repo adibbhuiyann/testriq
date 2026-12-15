@@ -286,3 +286,76 @@
   :root.tq-web .btn:active:not(:disabled), :root.tq-web .wl-btn:active { transform: none; }
   :root.tq-web .wl-btn, :root.tq-web .w-exams button, :root.tq-web .wl-tabs button { transition: none; }
 }
+
+/* ---------- dark: the website's paper at night ----------
+   Selected things wear a soft blue wash with a fine ring instead of a white slab, icon tiles sit on
+   a lifted surface, and the logo keeps a hairline edge so it does not sink into the navy. */
+:root.tq-web[data-theme=dark] :is(.navbtn.active, .navbtn[aria-current=page], .chip.active, .chip[aria-pressed=true], .segb.on, .wl-tabs button.on, .w-exams button[aria-current=page]) { background: var(--w-accent-wash); color: var(--w-ink); border-color: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--w-accent) 50%, transparent); }
+:root.tq-web[data-theme=dark] .bottomnav :is(.navbtn.active, .navbtn[aria-current=page]) span[aria-hidden] { background: var(--w-accent-wash); color: var(--w-ink); }
+:root.tq-web[data-theme=dark] .option.selected .optkey { background: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web[data-theme=dark] :is(.courseIcon, .secicon, .nb-home-ic, .lib-ic, .g-ic) { background: var(--w-paper-3) !important; color: var(--w-accent-hi) !important; }
+:root.tq-web[data-theme=dark] .w-mark img, :root.tq-web[data-theme=dark] .wl-brand::before, :root.tq-web[data-theme=dark] .splash-word::before { box-shadow: 0 0 0 1px var(--w-rule); }
+:root.tq-web[data-theme=dark] .sidebar-note { background: var(--w-paper-2); }
+:root.tq-web[data-theme=dark] .sidebar-note .btn.white { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web[data-theme=dark] :is(.navbtn:hover, .chip:hover) { background: var(--w-paper-2); }
+
+/* switching between light and dark: the new look opens as a circle from the switch (index.html) */
+:root.tq-web::view-transition-old(root), :root.tq-web::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---------- inside a test: 3D objects and motion (web.js, stage.js) ---------- */
+:root.tq-web .secintro { position: relative; }
+:root.tq-web .secintro > :is(h2, .infochips) { padding-right: 176px; }
+:root.tq-web .w-spin { position: absolute; top: -10px; right: 0; width: 168px; height: 150px; pointer-events: none; opacity: 0; transition: opacity 400ms var(--w-ease); }
+:root.tq-web .w-spin.is-live { opacity: 1; }
+:root.tq-web .w-spin canvas, :root.tq-web .w-die canvas { width: 100%; height: 100%; display: block; }
+:root.tq-web .w-float { width: 56px; height: 56px; margin-left: 8px; opacity: 0; transition: opacity 400ms var(--w-ease); animation: w-bob 6s ease-in-out infinite; }
+:root.tq-web .w-float.is-drawn { opacity: 1; }
+:root.tq-web .testtop { align-items: center; }
+:root.tq-web .testtop .w-float + * { margin-left: auto; }
+@keyframes w-bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+:root.tq-web .scorehead { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+:root.tq-web .scorehead > .w-die { margin-left: auto; }
+:root.tq-web .w-die { width: 190px; height: 190px; flex-shrink: 0; opacity: 0; transition: opacity 300ms var(--w-ease); }
+:root.tq-web .w-die.is-live { opacity: 1; }
+/* the result banner: the website's night panel, so the band reads at a glance (its old white text sat on a white card) */
+:root.tq-web .report-banner { align-items: center; background: var(--w-night); border-color: var(--w-night); color: var(--w-on-night); border-radius: var(--w-r-card); }
+:root.tq-web .report-banner :is(h2, h3, b) { color: var(--w-on-night); }
+:root.tq-web .report-banner :is(p, .eyebrow, small, span) { color: var(--w-on-night-2); }
+:root.tq-web .report-banner .band-tile { background: color-mix(in oklch, var(--w-on-night) 7%, transparent); border-color: var(--w-rule-night); }
+:root.tq-web .report-banner .band-tile strong { color: var(--w-on-night); font-family: var(--w-display); font-weight: 400; letter-spacing: -0.02em; }
+:root.tq-web[data-theme=dark] .report-banner { background: var(--w-paper-3); border-color: var(--w-rule); }
+:root.tq-web .report-banner > .w-die { width: 150px; height: 150px; margin-left: auto; }
+:root.tq-web .resultScore, :root.tq-web .band-tile strong, :root.tq-web .esttile strong { font-variant-numeric: tabular-nums; }
+
+/* a new question turns in like a card; the results arrive in a short cascade */
+:root.tq-web .w-turn :is(.qhead, .question, .passage, .listenbox, .writeprompt, .option, .qfoot, .explain, .scorehead, .timeline, .report-banner, .reviewitem) { animation: w-turn-in 520ms var(--w-ease) backwards; transform-origin: 50% 0; }
+:root.tq-web .w-turn .option:nth-of-type(2), :root.tq-web .w-turn .reviewitem:nth-of-type(2) { animation-delay: 45ms; }
+:root.tq-web .w-turn .option:nth-of-type(3), :root.tq-web .w-turn .reviewitem:nth-of-type(3) { animation-delay: 90ms; }
+:root.tq-web .w-turn .option:nth-of-type(4), :root.tq-web .w-turn .reviewitem:nth-of-type(4) { animation-delay: 135ms; }
+:root.tq-web .w-turn .option:nth-of-type(n+5), :root.tq-web .w-turn .reviewitem:nth-of-type(n+5) { animation-delay: 180ms; }
+:root.tq-web .w-turn .qfoot, :root.tq-web .w-turn .timeline { animation-delay: 160ms; }
+@keyframes w-turn-in { from { opacity: 0; transform: perspective(900px) rotateX(9deg) translateY(14px); } }
+
+/* an answer: the right one lifts, a wrong one shakes its head */
+:root.tq-web .w-answered .option.correct { animation: w-pop 440ms var(--w-ease) backwards; }
+:root.tq-web .w-answered .option.incorrect { animation: w-shake 400ms ease-in-out backwards; }
+@keyframes w-pop { 0% { transform: scale(0.98); } 55% { transform: scale(1.014); } 100% { transform: none; } }
+@keyframes w-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+:root.tq-web .option { transition: transform var(--w-micro) var(--w-ease), background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease); }
+:root.tq-web .option:active:not(:disabled) { transform: scale(0.985); }
+
+/* the last seconds of a timer breathe */
+:root.tq-web :is(.timer, .qtimer).warn { animation: w-breathe 1s ease-in-out infinite; }
+@keyframes w-breathe { 50% { transform: scale(1.06); } }
+
+@media (max-width: 40rem) {
+  :root.tq-web .w-spin { width: 104px; height: 96px; top: -6px; }
+  :root.tq-web .secintro > :is(h2, .infochips) { padding-right: 104px; }
+  :root.tq-web .w-die { width: 140px; height: 140px; }
+  :root.tq-web .report-banner > .w-die { width: 104px; height: 104px; }
+  :root.tq-web .w-float { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root.tq-web .w-turn *, :root.tq-web .w-answered *, :root.tq-web .w-float, :root.tq-web :is(.timer, .qtimer).warn { animation: none !important; }
+}
+:root.tq-web.rm :is(.w-turn *, .w-answered *, .w-float, .timer.warn, .qtimer.warn) { animation: none !important; }
