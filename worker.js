@@ -1,6 +1,6 @@
 /* =====================================================================
    Testriq AI examiner — Cloudflare Worker (free tier friendly)
-   Examiners: Sajid Shahriar (male) and Jishad Mozmder (female).
+   Examiners: Sajid Shahriar (male) and Zara Ahmed (female).
 
    What it does
    - followup : the next examiner question (IELTS Part 1 / Part 3 probing,
@@ -36,7 +36,7 @@
 const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io'];
 const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
 const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
-const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Jishad Mozmder' };
+const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
 
 /* ---------------------------------------------------------------- rubric */
 const SPEAKING_DESCRIPTORS = `IELTS SPEAKING — the four criteria, scored as whole bands 1–9 (summarised in plain words):

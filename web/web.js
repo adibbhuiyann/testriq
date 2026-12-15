@@ -18,29 +18,15 @@
   };
   const app = (name) => { try { return APP[name](); } catch (e) { return undefined; } };
 
-  /* ---------- one switch for all motion, as on the website ---------- */
+  /* ---------- one switch for all motion: off for people who ask their device for less motion ---------- */
   const listeners = [];
-  let stored = null;
-  try { stored = localStorage.getItem('testriq-motion'); } catch (e) { /* private mode */ }
+  /* an earlier version had a pause button that saved its choice; that choice no longer applies */
+  try { localStorage.removeItem('testriq-motion'); } catch (e) { /* private mode */ }
   const motion = window.testriqMotion = {
-    paused: reduced || stored === 'paused',
+    paused: reduced,
     reduced,
     on(fn) { listeners.push(fn); },
-    set(p) {
-      this.paused = p;
-      try { localStorage.setItem('testriq-motion', p ? 'paused' : 'on'); } catch (e) { /* private mode */ }
-      listeners.forEach((fn) => fn(p));
-    },
-  };
-  const motionButton = () => {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.className = 'w-motion';
-    const label = () => { b.textContent = motion.paused ? 'Play motion' : 'Pause motion'; b.setAttribute('aria-pressed', String(motion.paused)); };
-    b.addEventListener('click', () => motion.set(!motion.paused));
-    motion.on(label); label();
-    if (reduced) b.hidden = true;
-    return b;
+    set(p) { this.paused = p; listeners.forEach((fn) => fn(p)); },
   };
 
   /* ---------- scrambling words ---------- */
@@ -193,7 +179,6 @@
     wl.dataset.web = '1';
     const inner = $('.wl-inner', wl);
     const stage = stageHost('home', 'w-stage--welcome');
-    stage.appendChild(motionButton());
     wl.insertBefore(stage, inner);
     const h = $('.wl-hero h1', wl);
     if (h) movingHead(h, 'An examiner who listens for', ['fluency.', 'vocabulary.', 'grammar.', 'pronunciation.']);
@@ -216,8 +201,7 @@
       hero.dataset.web = '1';
       hero.classList.add('w-hero');
       const stage = stageHost('home');
-      stage.appendChild(motionButton());
-      hero.prepend(stage);
+        hero.prepend(stage);
       const h = $('h1', hero);
       if (h) {
         h.innerHTML = 'Make every practice session <span class="w-word">count</span>.';
@@ -232,8 +216,7 @@
       if (ex) lastExam = ex;
       ch.classList.add('w-hero');
       const stage = stageHost(PRESET[ex] || 'home');
-      stage.appendChild(motionButton());
-      ch.prepend(stage);
+        ch.prepend(stage);
       const h = $('h1', ch);
       if (h && LINES[ex]) {
         const title = h.textContent.trim();

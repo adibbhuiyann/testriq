@@ -33,7 +33,7 @@ import java.util.Set;
  * window.TestriqSpeech — the examiner's voice (text-to-speech) and the candidate's
  * microphone (speech recognition) for the web app.
  *
- * Voice: "sajid" = Sajid Shahriar (male), "jishad" = Jishad Mozmder (female).
+ * Voice: "sajid" = Sajid Shahriar (male), "jishad" = Zara Ahmed (female).
  * Events go back to the page through window.testriqSpeechEvent(id, type, start, end)
  * and window.testriqListenEvent(type, text, confidence).
  */

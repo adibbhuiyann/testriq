@@ -242,12 +242,6 @@ dialog#practice { background: var(--w-paper); color: var(--w-ink); }
   .w-stage--welcome { position: fixed; top: 0; bottom: 0; height: auto; left: max(46vw, calc(max(40px, (100vw - 1240px) / 2) + 580px)); right: 0; }
 }
 
-/* a quiet switch for the motion, as on the website */
-.w-motion { position: absolute; right: 16px; bottom: 16px; z-index: 2; pointer-events: auto; min-height: 44px; padding: 0 20px; border-radius: var(--w-pill); border: 1px solid var(--w-ink); background: var(--w-paper); color: var(--w-ink); font: 600 0.875rem/1 var(--w-body); transition: background-color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease); }
-.w-motion:hover { background: var(--w-paper-2); }
-.w-motion:active { transform: scale(0.97); }
-@media (max-width: 999px) { .w-motion { bottom: 4px; right: 12px; min-height: 40px; padding: 0 16px; } }
-
 /* ---------- the dashboard and course heads: paper heroes with the stage beside them ---------- */
 :is(.hero, .course-hero).w-hero { position: relative; isolation: isolate; background: transparent; color: var(--w-ink); border: 0; border-radius: 0; padding: 40px 0 36px; min-height: 380px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 0; overflow: visible; }
 :is(.hero, .course-hero).w-hero > .w-stage { position: absolute; z-index: -1; top: -12px; bottom: -12px; right: -40px; width: 58%; }
@@ -288,6 +282,6 @@ header { display: flex; align-items: center; gap: 16px; }
 /* ---------- motion preferences ---------- */
 @media (prefers-reduced-motion: reduce) {
   .btn, .navbtn, .option, .coursecard, .seccard, .foldercard, .classrow, .testcard, .examiner-option, .target-opt, :is(.iconbtn, .homebtn, .backbtn, .backlink) { transition: none; }
-  .btn:active:not(:disabled), .wl-btn:active, .w-motion:active { transform: none; }
-  .wl-btn, .w-motion, .w-exams button, .wl-tabs button { transition: none; }
+  .btn:active:not(:disabled), .wl-btn:active { transform: none; }
+  .wl-btn, .w-exams button, .wl-tabs button { transition: none; }
 }

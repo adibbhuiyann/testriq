@@ -22,7 +22,7 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 
 ## The examiners
 
-- **Sajid Shahriar** speaks with a male voice; **Jishad Mozmder** with a female voice. The Android app picks matching voices from the phone's text-to-speech engine.
+- **Sajid Shahriar** speaks with a male voice; **Zara Ahmed** with a female voice. The Android app picks matching voices from the phone's text-to-speech engine.
 - In Part 1 and Part 3 the examiner asks follow-up questions about what you actually said, and sometimes challenges your answer, as in a real test.
 - The examiner remembers your answers during the test: it links later questions to things you said earlier, points out when an answer contradicts an earlier one, asks again when you don't choose between two options, and adapts work/study questions to what you actually do.
 - All 120 IELTS speaking tests (Part 1, Part 2, Part 3 and Full tests) use different questions; none is repeated.
@@ -53,7 +53,7 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 ## Version 1.0.3
 
 - **A new look.** One set of hand-drawn line icons across the whole app (they fill in on the selected tab), proper IELTS, SAT and PTE course icons, and the Inter typeface built in, so it looks the same on every phone.
-- **A calmer speaking test.** Illustrated examiners (Sajid and Jishad), a sound wave that moves while the examiner speaks and with your voice while you answer, and a live band meter that folds away (tap it for the details).
+- **A calmer speaking test.** Illustrated examiners (Sajid and Zara), a sound wave that moves while the examiner speaks and with your voice while you answer, and a live band meter that folds away (tap it for the details).
 - **Pronunciation marked from your voice.** In IELTS speaking tests your answers are recorded (Android 13 and newer, the website on a computer, and the Windows app) and up to two minutes are sent to the AI examiner with the transcript, so pronunciation is judged from how you actually sound. It can be switched off in Settings.
 - **Band rings and progress charts.** Each criterion in a report has a band ring. Progress shows your band over time for each skill and for each speaking and writing criterion, with a tooltip and a table view.
 - **Mistake notebook.** Every correction from your speaking and writing, quiz questions you missed and better words for the plain ones you use are saved automatically. A short daily review (spaced repetition: 1, 2, 4, 8, 16, 32 days) makes them stick; the home screen shows today's cards.

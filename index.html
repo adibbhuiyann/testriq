@@ -1083,7 +1083,7 @@ function aiEndpoint() {
     return String(cfg.aiUrl || "").trim();
   }
 }
-/** Browser voices: a male voice for Sajid Shahriar, a female voice for Jishad Mozmder. */
+/** Browser voices: a male voice for Sajid Shahriar, a female voice for Zara Ahmed. */
 window.pickVoiceFor = function (list, examinerId) {
   var female = examinerId === "jishad";
   var femaleRe = /female|woman|girl|samantha|karen|moira|tessa|fiona|victoria|zira|susan|hazel|serena|kate|catherine|libby|sonia|natasha|neerja|heera|aria|jenny|emma|amy|-x-(gba|gbc|gbg|iob|iog|sfg|tpc|tpf|aua|auc)\b/i;
@@ -1267,7 +1267,7 @@ if(!Array.isArray(state.results))state.results=[];if(!state.drafts||typeof state
 function notify(message){$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toastClock);toastClock=setTimeout(()=>$('#toast').classList.remove('show'),3500)}
 function save(){try{localStorage.setItem('testriq_v2',JSON.stringify(state));return true}catch{notify('Storage is full or unavailable. Export your data to keep it.');return false}}
 function apply(){document.documentElement.dataset.theme=state.theme;document.documentElement.style.fontSize=state.large?'18px':'16px';document.documentElement.classList.toggle('rm',state.motion);$('#avatar').replaceChildren();if(state.photo){const img=new Image();img.src=state.photo;img.alt='Your profile';$('#avatar').append(img)}else $('#avatar').textContent=(state.name.trim()[0]||'L').toUpperCase();$('#soundQuick').setAttribute('aria-pressed',String(state.music));$('#soundQuick').title=state.music?'Mute ambient sound':'Enable ambient sound';updateAudio()}
-const examiners=[{id:'sajid',name:'Sajid Shahriar',initials:'SS'},{id:'jishad',name:'Jishad Mozmder',initials:'JM'}];
+const examiners=[{id:'sajid',name:'Sajid Shahriar',initials:'SS'},{id:'jishad',name:'Zara Ahmed',initials:'ZA'}];
 function examinerFor(id){return examiners.find(e=>e.id===id)||examiners[0]}
 function examinerPicker(a){return `<fieldset class="examiner-picker"><legend>Choose your speaking examiner</legend><div class="examiner-options">${examiners.map(e=>`<label class="examiner-option ${a.examinerId===e.id?'selected':''}"><input type="radio" name="speakingExaminer" value="${e.id}" ${a.examinerId===e.id?'checked':''} ${a.busy||recordingBusy()||recognition?'disabled':''}><span class="examiner-initials">${e.initials}</span><span><b>${e.name}</b><small>AI practice examiner</small></span></label>`).join('')}</div><p>Your choice is saved for future sessions.</p></fieldset>`}
 function bindExaminerPicker(a){$$('[name="speakingExaminer"]').forEach(input=>input.onchange=()=>{if(a.busy||recordingBusy()||recognition){input.checked=false;notify('Stop recording or speech-to-text before changing examiner.');return}stopExaminerVoice();a.examinerId=input.value;state.examinerId=input.value;const last=a.turns.at(-1);if(last?.role==='assistant')last.examinerId=input.value;draft();showSpeaking();const chosen=$(`[name="speakingExaminer"][value="${a.examinerId}"]`);chosen?.focus()})}
@@ -6282,8 +6282,8 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         row(
           "",
           "Your examiner",
-          "Sajid Shahriar speaks with a male voice, Jishad Mozmder with a female voice",
-          seg("examinerId", state.examinerId, [["sajid", "Sajid Shahriar"], ["jishad", "Jishad Mozmder"]]),
+          "Sajid Shahriar speaks with a male voice, Zara Ahmed with a female voice",
+          seg("examinerId", state.examinerId, [["sajid", "Sajid Shahriar"], ["jishad", "Zara Ahmed"]]),
         ) +
           row("", "Hear the examiner", "Questions are read aloud", sw("voice", "Examiner voice") + `<button class="btn ghost small" id="testVoice2">Test voice</button>`) +
           row("", "Live band meter", "See your band and a quick tip after every answer during IELTS speaking tests", sw("liveJudge", "Live band meter")) +
