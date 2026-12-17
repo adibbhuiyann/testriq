@@ -143,6 +143,54 @@ final class Reminders {
         for (int i = 0; i < MAX_NUDGES; i++) am.cancel(nudgeIntent(c, i, "", "", 0, PendingIntent.FLAG_UPDATE_CURRENT));
     }
 
+    // ------------------------------------------------------------ study days and reminders for a chosen test
+
+    static final String ACTION_TEST = "com.symetree.testriq.TEST_REMINDER";
+    static final int MAX_TESTS = 8;
+
+    static void saveDays(Context c, int mask) {
+        prefs(c).edit().putInt("days", (mask & 127) == 0 ? 127 : (mask & 127)).apply();
+    }
+
+    /** Is today one of the learner's study days? */
+    static boolean studyDay(Context c) {
+        int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK); // 1 = Sunday
+        return (prefs(c).getInt("days", 127) & (1 << (dow - 1))) != 0;
+    }
+
+    static void saveTests(Context c, String json) {
+        prefs(c).edit().putString("tests", json == null ? "[]" : json).apply();
+    }
+
+    private static PendingIntent testIntent(Context c, int i, JSONObject o) {
+        Intent intent = new Intent(c, ReminderReceiver.class).setAction(ACTION_TEST).putExtra("i", i);
+        if (o != null) {
+            intent.putExtra("title", o.optString("title")).putExtra("body", o.optString("body"))
+                    .putExtra("open", o.optString("open")).putExtra("at", o.optLong("at", 0));
+        }
+        return PendingIntent.getBroadcast(c, 300 + i, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Sets an alarm for each chosen test still in the future (also after a reboot). */
+    static void scheduleTests(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        for (int i = 0; i < MAX_TESTS; i++) am.cancel(testIntent(c, i, null));
+        try {
+            JSONArray list = new JSONArray(prefs(c).getString("tests", "[]"));
+            long now = System.currentTimeMillis();
+            int n = 0;
+            for (int i = 0; i < list.length() && n < MAX_TESTS; i++) {
+                JSONObject o = list.getJSONObject(i);
+                long at = o.optLong("at", 0);
+                if (at < now + 30_000) continue;
+                setAlarm(am, at, testIntent(c, n, o));
+                n++;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     // ------------------------------------------------------------ bookkeeping
 
     /** The app was opened: absence reminders start counting again from now. */

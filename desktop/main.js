@@ -16,7 +16,7 @@ const startUpdates = require("./updates");
 const SCHEME = "testriq";
 const ORIGIN = `${SCHEME}://app`;
 const ROOT = path.join(__dirname, "app");
-const PAPER = { light: "#f3f1ec", dark: "#0d1221" };
+const PAPER = { light: "#f4f6fb", dark: "#09090a" };
 // The build on GitHub starts each new app once with --smoke-test before publishing it: the app opens,
 // checks that the page and its speech bridge loaded, and quits with 0, or with an error code.
 const SMOKE = process.argv.includes("--smoke-test");

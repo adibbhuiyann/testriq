@@ -207,6 +207,28 @@ public class NativeBridge {
         if (!act.resumedNow) Reminders.scheduleNudges(act);
     }
 
+    /** Study days for the daily reminder: bit 0 is Sunday ... bit 6 is Saturday (127 = every day). */
+    @JavascriptInterface
+    public void setReminderDays(int mask) {
+        Reminders.saveDays(act, mask);
+    }
+
+    /**
+     * Reminders for a chosen test at a chosen time.
+     * json = [{"at": epochMillis, "title": "...", "body": "...", "open": "test/<id>"}]; a tap opens that test.
+     */
+    @JavascriptInterface
+    public void setTestReminders(String json) {
+        Reminders.saveTests(act, json);
+        Reminders.scheduleTests(act);
+    }
+
+    /** What the home-screen widgets show; see {@link Widgets}. */
+    @JavascriptInterface
+    public void setWidgetData(String json) {
+        Widgets.save(act.getApplicationContext(), json);
+    }
+
     /** Shows a sample reminder right away so people can check notifications work. */
     @JavascriptInterface
     public void testNotification(String title, String body) {

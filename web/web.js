@@ -167,7 +167,19 @@
     [/^(\d+) TESTS$/, '$1 tests'],
     [/^TESTRIQ · A SYMETREE learning product$/, 'Testriq, a SYMETREE learning product'],
   ];
+  /* "IELTS · Speaking · Part 1" reads as a generated label; commas read like a person wrote it */
+  function undot(root) {
+    if (!root) return;
+    const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.nodeValue.indexOf(' \u00b7 ') < 0) continue;
+      const p = n.parentNode && n.parentNode.nodeName;
+      if (p === 'SCRIPT' || p === 'STYLE' || p === 'TEXTAREA') continue;
+      n.nodeValue = n.nodeValue.replace(/ \u00b7 /g, ', ');
+    }
+  }
   function sentenceCase(root) {
+    undot(root);
     const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const t = n.nodeValue.trim();
@@ -497,17 +509,18 @@
     const changed = force || pg !== lastPage;
     lastPage = pg;
     if (!changed || calm()) return;
-    [...main.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, 8)));
-    main.querySelectorAll('.examgrid, .secgrid, .grid.stats, .classlist, .xd-list, .libgrid, .testlist').forEach((list) => {
-      [...list.children].forEach((el, j) => el.style.setProperty('--j', Math.min(j, 10)));
+    [...main.children].forEach((el, i) => el.style.setProperty('--i', Math.min(i, force ? 8 : 4)));
+    if (force) main.querySelectorAll('.examgrid, .secgrid, .grid.stats, .classlist, .xd-list, .libgrid, .testlist').forEach((list) => {
+      [...list.children].forEach((el, j) => el.style.setProperty('--j', Math.min(j, 8)));
     });
-    main.classList.remove('w-enter');
+    main.classList.remove('w-enter', 'w-arrive');
     void main.offsetWidth;
     main.classList.add('w-enter');
+    main.classList.toggle('w-arrive', !!force);
     const days = $('.xd-count b', main);
     if (days) countUp(days);
     clearTimeout(enterTimer);
-    enterTimer = setTimeout(() => main.classList.remove('w-enter'), 1800);
+    enterTimer = setTimeout(() => main.classList.remove('w-enter', 'w-arrive'), force ? 1500 : 1250);
   }
   /* ticking a task: the app redraws the card, so the new tick is found again and played */
   doc.addEventListener('click', (e) => {
@@ -555,7 +568,18 @@
     };
     attempt();
   }
+  /* the Android app passes links from widgets and reminders ("home", "settings", "test/<id>") */
+  window.TQOpenLink = (path) => {
+    if (!path) return;
+    try { sessionStorage.setItem(OPEN_KEY, String(path)); } catch (e) { return; }
+    runDeepLink();
+  };
   function follow(parts) {
+    if (parts[0] === 'test' && parts[1]) {
+      const start = app('start');
+      if (start) start(parts.slice(1).join('/'));
+      return;
+    }
     const pagesByName = { home: 'home', courses: 'courses', tests: 'tests', library: 'tests', results: 'review', notebook: 'notebook', settings: 'settings', profile: 'profile' };
     const navigate = app('navigate');
     if (parts.length === 1 && pagesByName[parts[0]] && navigate) { navigate(pagesByName[parts[0]]); return; }
@@ -585,9 +609,17 @@
     const main = $('#main');
     if (main) { enter(main); new MutationObserver(() => { header(); paint(main); sentenceCase(main); enter(main); }).observe(main, { childList: true }); }
     const dlg = $('#practice');
-    if (dlg) new MutationObserver(() => { if (stageApi()) stageApi().sync(); inTestSoon(); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    if (dlg) new MutationObserver(() => {
+      if (stageApi()) stageApi().sync();
+      inTestSoon();
+      // the dialog lands on its title, so a tap never leaves a focus ring on Back
+      const t = $('#dialogTitle');
+      if (dlg.open && t) { t.tabIndex = -1; t.focus({ preventScroll: true }); undot(t); }
+    }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     const mb = $('#modalBody');
-    if (mb) new MutationObserver(inTestSoon).observe(mb, { childList: true, subtree: true });
+    let dotFrame = 0;
+    const undotSoon = () => { if (!dotFrame) dotFrame = requestAnimationFrame(() => { dotFrame = 0; undot(mb); undot($('#dialogTitle')); }); };
+    if (mb) new MutationObserver(() => { inTestSoon(); undotSoon(); }).observe(mb, { childList: true, subtree: true });
     const card = $('#wlCard');
     if (card) new MutationObserver(() => sentenceCase(card)).observe(card, { childList: true, subtree: true });
     placeStage();

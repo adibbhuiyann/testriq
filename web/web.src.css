@@ -60,13 +60,14 @@
   --font-display: var(--w-serif); --font-body: var(--w-sans);
 }
 [data-theme=dark] {
-  --w-paper: #0d1221; --w-paper-2: #161e33; --w-paper-3: #222c45; --w-card: #151d31;
-  --w-ink: #edf2ff; --w-ink-2: #c5cee3; --w-muted: #9daac4; --w-rule: #293550; --w-rule-2: #38466a;
+  /* dark is black: neutral greys with no blue in them, so the accent is the only colour on screen */
+  --w-paper: #09090a; --w-paper-2: #151517; --w-paper-3: #1f1f22; --w-card: #121214;
+  --w-ink: #f4f4f5; --w-ink-2: #d0d0d5; --w-muted: #a1a1aa; --w-rule: #26262a; --w-rule-2: #36363c;
   /* dark: the accent turns bright, and buttons are bright with dark letters */
-  --w-accent: color-mix(in srgb, var(--w-acc) 76%, #fff); --w-block: var(--w-accent); --w-accent-ink: #0b1221;
-  --w-on-good: #0b1221; --w-disabled: #222c45; --w-disabled-ink: #6f7d99;
-  --w-accent-wash: color-mix(in srgb, var(--w-acc) 20%, #151d31);
-  --w-good: #4cc79a; --w-good-wash: #14302a; --w-bad: #f07a8c; --w-bad-wash: #3a1d26; --w-warn: #e0b45c;
+  --w-accent: color-mix(in srgb, var(--w-acc) 76%, #fff); --w-block: var(--w-accent); --w-accent-ink: #09090a;
+  --w-on-good: #09090a; --w-disabled: #1f1f22; --w-disabled-ink: #71717a;
+  --w-accent-wash: color-mix(in srgb, var(--w-acc) 18%, #121214);
+  --w-good: #4cc79a; --w-good-wash: #10251d; --w-bad: #f07a8c; --w-bad-wash: #2c1418; --w-warn: #e0b45c;
   --w-shadow: none;
   color-scheme: dark;
 }
@@ -584,20 +585,25 @@ html::view-transition-old(root), html::view-transition-new(root) { animation: no
 @keyframes w-fill { from { transform: scaleX(0); } }
 @keyframes w-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 /* a new screen comes in block by block (web.js sets --i on a page change; without it nothing is hidden) */
-.w-enter > * { animation: w-rise var(--w-long) var(--w-ease-out) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
-.w-enter [style*="--j"] { animation: w-rise 380ms var(--w-ease-out) backwards; animation-delay: calc(var(--j) * 45ms + 140ms); }
-.w-enter :is(.progress > span, .minibar > span, .xd-bar i) { transform-origin: left; animation: w-fill 900ms var(--w-ease-out) 260ms backwards; }
-.w-enter .xd-count b, .w-enter .w-greet-sky { animation: w-pop-in 620ms var(--w-spring) 200ms backwards; }
+/* a page change is quick (under a third of a second); the longer cascade plays once, when you arrive after signing in */
+.w-enter > * { animation: w-rise-s 260ms var(--w-ease-out) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+.w-enter.w-arrive > * { animation: w-rise var(--w-long) var(--w-ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.w-enter.w-arrive [style*="--j"] { animation: w-rise 340ms var(--w-ease-out) backwards; animation-delay: calc(var(--j) * 40ms + 120ms); }
+@keyframes w-rise-s { from { opacity: 0; transform: translateY(6px); } }
+/* while the theme circle opens nothing else may move, or the new picture repaints every frame */
+html.tq-swap *, html.tq-swap *::before, html.tq-swap *::after { transition: none !important; }
+.w-enter :is(.progress > span, .minibar > span, .xd-bar i) { transform-origin: left; animation: w-fill 700ms var(--w-ease-out) 120ms backwards; }
+.w-enter .xd-count b, .w-enter .w-greet-sky { animation: w-pop-in 520ms var(--w-spring) 120ms backwards; }
 /* the sky beside the greeting: sun by day, moon at night */
 .w-greet-sky { display: inline-grid; place-items: center; width: 1.05em; height: 1.05em; margin-right: 0.28em; vertical-align: -0.12em; }
 .w-greet-sky svg { width: 100%; height: 100%; overflow: visible; }
 .w-sun circle { fill: var(--w-fx-2); }
 .w-sun path { stroke: var(--w-fx-2); stroke-width: 2.2; stroke-linecap: round; transform-origin: 12px 12px; }
-.w-enter .w-sun path { animation: w-turn-rays 1.4s var(--w-ease-out) 300ms backwards; }
+.w-enter .w-sun path { animation: w-turn-rays 1s var(--w-ease-out) 160ms backwards; }
 @keyframes w-turn-rays { from { transform: rotate(-90deg) scale(0.6); opacity: 0; } }
 .w-moon path { fill: var(--w-fx-2); }
 .w-moon circle { fill: var(--w-fx-2); }
-.w-enter .w-moon circle { animation: w-fade 900ms var(--w-ease) 700ms backwards; }
+.w-enter .w-moon circle { animation: w-fade 700ms var(--w-ease) 400ms backwards; }
 /* the tabs at the bottom: the icon you land on pops, its line grows */
 .bottomnav .navbtn.active svg, .bottomnav .navbtn[aria-current=page] svg { animation: w-pop 460ms var(--w-spring); }
 .bottomnav .navbtn.active::before, .bottomnav .navbtn[aria-current=page]::before { animation: w-fill 320ms var(--w-ease-out); transform-origin: center; }
@@ -640,3 +646,67 @@ dialog#practice[open] { animation: w-sheet var(--w-long) var(--w-ease-out); }
 }
 html.rm *, html.rm *::before, html.rm *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 html.rm .welcome::before, html.rm .wl-glints, html.rm .w-dc::after, html.rm .w-fx { display: none; }
+
+/* ---------- the speaking room: the examiner sits on the left, what happens is three numbered lines ---------- */
+.live-lobby { text-align: left; padding: 4px 0 calc(20px + env(safe-area-inset-bottom)); }
+/* nothing is timed until the test starts, so the lobby has no clock or label strip */
+#modalBody:has(.live-lobby) .testtop { display: none; }
+.lobby-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 20px; border-radius: 22px; background: var(--w-paper-2); }
+.live-lobby .lobby-card .live-av.big { width: 104px; height: 104px; margin: 0; box-shadow: none !important; animation: w-pop-in 560ms var(--w-spring) backwards; }
+.lobby-who { min-width: 0; }
+.lobby-who small { display: block; font-size: 0.8125rem; color: var(--w-muted); }
+.lobby-who h2 { margin: 2px 0 6px; font-size: 1.625rem; line-height: 1.15; overflow-wrap: break-word; min-width: 0; }
+.lobby-lead { margin: 0; color: var(--w-ink-2); font-size: 0.9375rem; line-height: 1.45; }
+/* while the examiner waits, the voice lines breathe slowly */
+.lobby-card .av-sym .av-voice path { animation: av-idle 3.2s var(--w-ease) infinite; }
+.lobby-card .av-sym .av-voice path + path { animation-delay: 0.4s; }
+@keyframes av-idle { 0%, 100% { opacity: 0; } 45% { opacity: 0.7; } }
+.live-lobby .infochips { margin: 16px 0 0; }
+.lobby-steps { list-style: none; counter-reset: step; margin: 22px 0 0; padding: 0; }
+.lobby-steps li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 12px 0; border-top: 1px solid var(--w-rule); color: var(--w-ink-2); font-size: 0.9375rem; line-height: 1.5; }
+.lobby-steps li:last-child { border-bottom: 1px solid var(--w-rule); }
+.lobby-steps li::before { content: counter(step); font-family: var(--w-serif); font-size: 1.375rem; line-height: 1.1; color: var(--w-accent); }
+.live-lobby .examiner-picker { border: 0; padding: 0; margin: 22px 0 0; background: none; }
+.live-lobby .examiner-picker legend { padding: 0; margin-bottom: 8px; font-size: 0.8125rem; font-weight: 600; color: var(--w-muted); }
+.live-lobby .examiner-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 16px; background: var(--w-paper-2); }
+.live-lobby .examiner-option { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 52px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; cursor: pointer; }
+.live-lobby .examiner-option input { position: absolute; opacity: 0; pointer-events: none; }
+.live-lobby .examiner-option b { font-weight: 600; font-size: 0.9375rem; color: var(--w-muted); overflow-wrap: break-word; min-width: 0; }
+.live-lobby .examiner-option .examiner-initials.has-av { width: 34px; height: 34px; box-shadow: none !important; background: none !important; }
+.live-lobby .examiner-option:is(.selected, :has(input:checked)) { background: var(--w-card); box-shadow: 0 0 0 1px var(--w-rule-2); animation: w-pop-soft 280ms var(--w-ease-out); }
+.live-lobby .examiner-option:is(.selected, :has(input:checked)) b { color: var(--w-ink); }
+.live-lobby .examiner-option:has(input:focus-visible) { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+.live-lobby .examiner-option:has(input:disabled) { cursor: not-allowed; }
+.lobby-go { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; margin-top: 22px; }
+.lobby-go .btn { min-height: 54px; justify-content: center; }
+.lobby-go #startLive { font-size: 1.0625rem; }
+/* the dialog opens with focus on its title, so Back is not ringed on a tap */
+#dialogTitle:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { .lobby-card .av-sym .av-voice path, .live-lobby .lobby-card .live-av.big { animation: none; } }
+
+/* ---------- reminders: study days, a reminder for one test ---------- */
+.daypick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.daychip { min-height: 40px; border-radius: 12px; border: 1px solid var(--w-rule-2); background: var(--w-card); color: var(--w-muted); font: 600 0.875rem var(--w-sans); cursor: pointer; transition: background-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease-out); }
+.daychip.on { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-ink); }
+.daychip:active { transform: scale(0.94); }
+.daychip:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+.daychip:disabled { cursor: not-allowed; background: var(--w-disabled); color: var(--w-disabled-ink); border-color: transparent; }
+.remlist { list-style: none; margin: 0; padding: 0; width: 100%; }
+.remlist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--w-rule); }
+.remlist li span { min-width: 0; display: grid; }
+.remlist li small { color: var(--w-muted); }
+#dialogRemind[aria-pressed=true] { color: var(--w-accent); }
+#dialogRemind[aria-pressed=true] svg .fl, #dialogRemind[aria-pressed=true] svg path:first-child { fill: currentColor; }
+.rem-sheet h3 { font-family: var(--w-serif); font-size: 1.375rem; margin: 0 0 4px; }
+.rem-test { margin: 0 0 16px; color: var(--w-muted); }
+.rem-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--w-accent-wash); }
+.rem-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.rem-opt { display: grid; gap: 2px; text-align: left; padding: 12px 14px; min-height: 64px; border-radius: 14px; border: 1px solid var(--w-rule-2); background: var(--w-card); color: var(--w-ink); font: inherit; cursor: pointer; transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease), transform var(--w-micro) var(--w-ease-out); }
+.rem-opt b { font-weight: 600; }
+.rem-opt span { color: var(--w-muted); font-size: 0.8125rem; }
+.rem-opt:hover { border-color: var(--w-accent); }
+.rem-opt:active { transform: scale(0.97); }
+.rem-opt:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+.rem-custom { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-top: 16px; }
+.rem-custom .field { margin: 0; }
+.rem-custom .btn { min-height: 46px; }
