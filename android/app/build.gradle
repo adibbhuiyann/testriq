@@ -51,8 +51,11 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        // Debug builds are the "Testriq demo" app: their own package name, so a demo installs
+        // next to the Play Store version without replacing it or touching its data.
         debug {
-            versionNameSuffix '-debug'
+            applicationIdSuffix '.demo'
+            versionNameSuffix '-demo'
         }
     }
 
