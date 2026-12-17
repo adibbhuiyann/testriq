@@ -29,6 +29,13 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 - **Live judge:** during IELTS speaking tests a live band meter updates after every answer, with a quick tip. It scores the four criteria from what you said (answer development, linking, vocabulary range, idioms, grammar range and slips) and how you said it (speaking rate, pauses, response delay, recognition clarity), across the full band range 3–9.
 - At the end, the AI examiner (when connected) marks Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation. It uses whole bands per criterion and official rounding for the overall band, and it lists corrections taken from your own answers. Without a connection, the live judge's full report is used.
 
+## Version 1.0.3.5
+
+- **Plainer look and wording.** The text was rewritten in plain sentences, and decoration that made screens look template-made (the sparkle icon, tinted icon badges, a three-point list on the welcome screen) was taken out.
+- **New examiner portraits.** Sajid Shahriar and Zara Ahmed now have plain monogram portraits (SS and ZA) instead of cartoon drawings.
+- **Sajid sounds younger.** On the phone voice he now speaks a touch higher and quicker, like a man in his mid-twenties, and an Indian English male voice is picked first when the phone has one. Zara Ahmed keeps a female voice.
+- **AI examiner fixes.** The server now asks Google which Gemini models the key can use, so a retired model can't stop marking. When something is wrong, Settings › AI examiner shows the reason under the status: a refused key, the free daily allowance used up, or no connection. Opening the server address with `?check=1` in a browser runs the same test.
+
 ## Version 1.0.3.3
 
 - **Grammar & Vocabulary tests are numbered by level:** Tests 1–20 Easy, 21–40 Medium, 41–60 Hard, 61–80 Advanced and 81–100 Expert.

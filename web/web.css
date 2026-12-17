@@ -63,6 +63,8 @@
 /* labels: the body face, a step smaller, sentence case, never tracked capitals */
 :root.tq-web :is(.eyebrow, .tag, .navlabel, .wl-kicker, .gv-sec-top small, .tagk, .t-tag, .grouptitle, .infocard span, .sgroup > h3, .nb-tag, .rv-card > small, .lj-band small) { font-family: var(--w-body); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.875rem; color: var(--w-muted); }
 :root.tq-web .pill { font-family: var(--w-body); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; padding: 4px 12px; border-radius: var(--w-pill); background: var(--w-paper-2); color: var(--w-ink-2); }
+:root.tq-web .pill.good { background: color-mix(in oklab, var(--good, #118b64) 14%, transparent); color: var(--good, #118b64); }
+:root.tq-web .pill.bad { background: color-mix(in oklab, var(--bad, #d64e62) 14%, transparent); color: var(--bad, #d64e62); }
 
 /* ---------- chrome ---------- */
 :root.tq-web header { background: var(--w-paper); border-bottom: 1px solid var(--w-rule); }

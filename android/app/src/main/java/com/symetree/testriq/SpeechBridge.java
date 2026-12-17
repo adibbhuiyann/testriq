@@ -191,8 +191,8 @@ public class SpeechBridge implements TextToSpeech.OnInitListener {
             int g = genderOf(v.getName());
             // quality: VERY_HIGH 500 → 25, HIGH 400 → 20, NORMAL 300 → 15
             int base = localeScore(l) + v.getQuality() / 20 - (v.getLatency() >= Voice.LATENCY_HIGH ? 4 : 0);
-            // Sajid Shahriar speaks English with a soft South Asian accent: an Indian English male voice comes first
-            int m = base + (g > 0 ? 200 : g < 0 ? -200 : 0) + ("IN".equals(l.getCountry()) ? 45 : 0);
+            // Sajid Shahriar is a young Bangladeshi examiner: an Indian English male voice comes first
+            int m = base + (g > 0 ? 200 : g < 0 ? -200 : 0) + ("IN".equals(l.getCountry()) ? 60 : 0);
             int fe = base + (g < 0 ? 200 : g > 0 ? -200 : 0);
             if (!needsNet) {
                 if (m > bestMaleL) { bestMaleL = m; maleLocal = v; maleLocalExact = g > 0; }
@@ -219,12 +219,13 @@ public class SpeechBridge implements TextToSpeech.OnInitListener {
         } catch (Exception e) {
             tts.setLanguage(Locale.UK);
         }
-        // A real voice of the right gender keeps its natural pitch. Only when the phone has none is
-        // the pitch shaped, and gently, because strong shifting sounds robotic.
-        float pitch = exact ? 1.0f : (female ? 1.1f : 0.88f);
+        // A real voice of the right gender keeps close to its natural pitch. Sajid is in his mid-twenties,
+        // so his voice is lifted a touch and he talks a little quicker. When the phone has no male voice
+        // the pitch is shaped, gently, because strong shifting sounds robotic.
+        float pitch = exact ? (female ? 1.0f : 1.04f) : (female ? 1.1f : 0.9f);
         tts.setPitch(pitch);
         // each examiner has a slightly different, natural pace
-        tts.setSpeechRate(userRate * (female ? 1.02f : 0.98f));
+        tts.setSpeechRate(userRate * (female ? 1.0f : 1.04f));
     }
 
     // ------------------------------------------------------------ speaking
