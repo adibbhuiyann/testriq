@@ -6818,7 +6818,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     const p = Goal.plan();
     const mic = NATIVE && SP ? (SP.hasMic() ? "Allowed" : "Not allowed yet") : "Managed by your browser";
     const notifs = NATIVE ? (TQNative.call("notificationsAllowed") ? "Allowed" : "Off") : "Notification" in window ? Notification.permission : "Unavailable";
-    const ver = info.versionName ? String(info.versionName) : "Web";
+    const ver = info.versionName ? String(info.versionName) : window.TestriqDesktop && TestriqDesktop.version ? String(TestriqDesktop.version) : "Web";
     return (
       heading("", "Settings", "") +
       `<div class="settings-wrap">` +

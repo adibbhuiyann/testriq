@@ -5,8 +5,11 @@ name: Build Testriq Windows app
 #   https://github.com/adibbhuiyann/testriq/releases/download/windows/Testriq-Setup.exe
 # The installed app checks the same release for updates and installs them when it closes.
 
-# Runs only when started by hand from the Actions tab. Pushes to main no longer upload a new
-# Windows build to the public release; Windows builds are handed out privately instead.
+# Runs only when started by hand from the Actions tab: each run publishes a new build for everyone.
+
+# Two version numbers: people see the app's release name, the same as on Google Play
+# (android/version.properties, e.g. 1.0.3.5), in Settings, in Windows' list of installed apps and on
+# the .exe. The updater compares its own number, 1.1.<run>, which only ever goes up.
 on:
   workflow_dispatch:
 
@@ -36,12 +39,16 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
-      # Each build gets a higher version, so installed apps see it as an update.
+      # Each build gets a higher updater number, so installed apps see it as an update; the
+      # release name goes on the .exe (Windows wants four numbers there, e.g. 1.0.3.5).
       - name: Version
         run: |
           VERSION="1.1.${GITHUB_RUN_NUMBER}"
-          npm pkg set version="$VERSION"
+          SHOWN="$(sed -n 's/^VERSION_NAME=//p' ../android/version.properties | tr -d '\r ')"
+          echo "$SHOWN" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'
+          npm pkg set version="$VERSION" shortVersionWindows="$SHOWN" build.buildVersion="$SHOWN"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "SHOWN=$SHOWN" >> "$GITHUB_ENV"
 
       - name: Build the installer
         env:
@@ -54,6 +61,7 @@ jobs:
           test -f dist/Testriq-Setup.exe
           test -f dist/latest.yml
           grep -q "version: $VERSION" dist/latest.yml
+          grep -q "\"DisplayVersion\" \"$SHOWN\"" build/installer.nsh
 
       # Start the new app once before anyone gets it: it must open, load the app and its speech
       # bridge, and pass Windows' own check of its sealed files, or nothing is published.
@@ -64,6 +72,22 @@ jobs:
           code=$?
           echo "The app's self-check ended with code $code"
           test "$code" = "0"
+
+      # Install it the way a visitor would (silently, for this user only) and check what Windows shows.
+      - name: Install it and check the version Windows shows
+        shell: pwsh
+        run: |
+          $exe = Get-Item dist/win-unpacked/Testriq.exe
+          "File version: $($exe.VersionInfo.FileVersion), product version: $($exe.VersionInfo.ProductVersion)"
+          if ($exe.VersionInfo.ProductVersion -ne $env:SHOWN) { throw "The .exe says $($exe.VersionInfo.ProductVersion), not $env:SHOWN" }
+          $p = Start-Process -FilePath dist/Testriq-Setup.exe -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "The installer did not finish" }
+          Start-Sleep -Seconds 3
+          Get-Process Testriq -ErrorAction SilentlyContinue | Stop-Process -Force
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'Testriq' }
+          if (-not $entry) { throw "Testriq is not in the list of installed apps" }
+          "Installed apps list: $($entry.DisplayName) $($entry.DisplayVersion)"
+          if ($entry.DisplayVersion -ne $env:SHOWN) { throw "Windows lists $($entry.DisplayVersion), not $env:SHOWN" }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,7 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="Testriq for Windows $VERSION. Download Testriq-Setup.exe and open it. If Windows SmartScreen shows a warning, choose More info, then Run anyway."
+          NOTES="Testriq $SHOWN for Windows 10 and 11. Download Testriq-Setup.exe and open it; Testriq already on your PC updates itself the next time you close it. If Windows SmartScreen shows a warning, choose More info, then Run anyway. (Update number $VERSION.)"
           if gh release view windows > /dev/null 2>&1; then
             gh release edit windows --title "Testriq for Windows" --notes "$NOTES" --latest=false
           else

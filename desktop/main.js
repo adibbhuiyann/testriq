@@ -17,6 +17,12 @@ const SCHEME = "testriq";
 const ORIGIN = `${SCHEME}://app`;
 const ROOT = path.join(__dirname, "app");
 const PAPER = { light: "#f4f6fb", dark: "#09090a" };
+// The release name people see (1.0.3.5), from app/version.json, which scripts/copy-app.js writes.
+// app.getVersion() is the updater's own number (1.1.x) and is never shown.
+let SHOWN = "";
+try {
+  SHOWN = String(JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8")).name || "");
+} catch {}
 // The build on GitHub starts each new app once with --smoke-test before publishing it: the app opens,
 // checks that the page and its speech bridge loaded, and quits with 0, or with an error code.
 const SMOKE = process.argv.includes("--smoke-test");
@@ -156,7 +162,7 @@ function createWindow() {
       setTimeout(async () => {
         try {
           const ok = await win.webContents.executeJavaScript(
-            "!!(window.TestriqSpeech && window.TestriqDesktop && document.getElementById('main') && document.getElementById('main').children.length)",
+            "!!(window.TestriqSpeech && window.TestriqDesktop && /^\\d+(\\.\\d+)+$/.test(window.TestriqDesktop.version) && document.getElementById('main') && document.getElementById('main').children.length)",
           );
           clearTimeout(limit);
           give(ok ? 0 : 2);
@@ -187,6 +193,11 @@ app.whenReady().then(() => {
     done(allowed.has(permission) && okMedia && ours(details.requestingUrl || wc.getURL()));
   });
   ses.setPermissionCheckHandler((wc, permission, origin) => allowed.has(permission) && String(origin || "").startsWith(ORIGIN));
+
+  // Settings > Version shows the release name
+  ipcMain.on("testriq:version", (e) => {
+    e.returnValue = SHOWN || app.getVersion();
+  });
 
   // the title bar follows the app's light or dark look
   ipcMain.on("testriq:theme", (_e, mode) => {
