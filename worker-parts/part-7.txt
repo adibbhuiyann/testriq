@@ -33,6 +33,7 @@ const LIMITS = {
   transcribe: { device: 600, ip: 4000 },
   weekly: { device: 12, ip: 100 },
   sync: { device: 600, ip: 6000 },
+  check: { ip: 40 },
   signup: { ip: 20 },
   login: { ip: 150 },
   reset: { ip: 15 },
@@ -42,7 +43,13 @@ const AI_KINDS = new Set(['judge', 'voice', 'writing', 'weekly']);
 async function limit(env, req, kind) {
   const L = LIMITS[kind];
   if (!env.DB || !L) return;
-  const DB = await database(env);
+  let DB;
+  try {
+    DB = await database(env);
+  } catch (e) {
+    console.log('database not ready, letting the request through:', e.message);
+    return;
+  }
   const day = today();
   const dev = (req.headers.get('X-Testriq-Device') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 48);
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
@@ -51,7 +58,13 @@ async function limit(env, req, kind) {
   if (L.ip) checks.push(['i:' + ip, L.ip]);
   if (AI_KINDS.has(kind)) checks.push(['all', Number(env.DAILY_AI_CAP) || 3000]);
   const up = 'INSERT INTO usage (day, who, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, who, kind) DO UPDATE SET n = n + 1 RETURNING n';
-  const res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
+  let res;
+  try {
+    res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
+  } catch (e) {
+    console.log('usage count failed, letting the request through:', e.message);
+    return; // a database hiccup should never stop a student's marking
+  }
   if (Math.random() < 0.01) await DB.prepare('DELETE FROM usage WHERE day < ?').bind(day).run().catch(() => {});
   checks.forEach(([who, max], i) => {
     const n = res[i]?.results?.[0]?.n || 0;
@@ -86,11 +99,22 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (!ok) return json({ error: 'Origin not allowed' }, 403, cors);
     if (req.method === 'GET') {
+      // Open the Worker's address with ?check=1 in a browser to test Gemini and see the exact problem.
+      if (new URL(req.url).searchParams.has('check')) {
+        try {
+          await limit(env, req, 'check');
+          const r = await gemini(env, [{ text: 'Reply with {"ok":true}' }], { fast: true, maxTokens: 400, timeout: 20000, anyAnswer: true });
+          const have = modelCache.list || [];
+          return json({ ok: true, working: true, model: r.model, models: have.filter(usable).slice(0, 12) }, 200, cors);
+        } catch (e) {
+          return json({ ok: false, working: false, problem: String(e.message || e).slice(0, 300), code: e.code || 'ERROR', detail: e.detail || undefined }, 200, cors);
+        }
+      }
       return json(
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.5',
+          version: '1.0.6',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
@@ -99,7 +123,8 @@ export default {
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
-          models: SCORING_MODELS,
+          models: modelCache.list ? modelCache.list.filter(usable).slice(0, 12) : SCORING_MODELS,
+          check: 'Add ?check=1 to this address to test the AI examiner.',
         },
         200,
         cors,
@@ -143,7 +168,7 @@ export default {
       if (KIND[b.action]) await limit(env, req, KIND[b.action]);
       switch (b.action) {
         case 'ping': {
-          const r = await gemini(env, [{ text: 'Return {"ok":true}' }], { fast: true, maxTokens: 20, timeout: 15000 });
+          const r = await gemini(env, [{ text: 'Reply with {"ok":true}' }], { fast: true, maxTokens: 400, timeout: 15000, anyAnswer: true });
           return json({ ok: true, model: r.model }, 200, cors);
         }
         case 'followup':

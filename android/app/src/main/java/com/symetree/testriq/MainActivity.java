@@ -61,8 +61,8 @@ public class MainActivity extends Activity {
     static final int REQ_NOTIFY = 43;
     private static final int REQ_SAVE = 44;
 
-    private static final int LIGHT_BG = 0xFFE9EBEF;
-    private static final int DARK_BG = 0xFF0D1221;
+    private static final int LIGHT_BG = 0xFFF4F6FB;
+    private static final int DARK_BG = 0xFF09090A;
     private static final int SPLASH_BG = 0xFF0B1230;
 
     WebView web;
@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     NativeBridge bridge;
     private volatile String pendingAuth;
     private boolean pageReady;
+    private String pendingOpen;
     private float density = 1f;
     private int insetTop, insetBottom, insetLeft, insetRight;
     private boolean darkTheme;
@@ -82,7 +83,7 @@ public class MainActivity extends Activity {
 
     // Opening screen: shown natively on the first frame, kept for at least SPLASH_MIN_MS,
     // and faded out once the page reports that its first screen is painted.
-    private static final long SPLASH_MIN_MS = 2400;
+    private static final long SPLASH_MIN_MS = 1000;
     private static final long SPLASH_MAX_MS = 10000;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SplashOverlay splash;
@@ -171,7 +172,7 @@ public class MainActivity extends Activity {
                 c.setSystemBarsAppearance(dark ? 0 : mask, mask);
             }
         } else {
-            int surface = dark ? 0xFF151D31 : 0xFFEEF0F3;
+            int surface = dark ? 0xFF09090A : 0xFFFFFFFF;
             w.setStatusBarColor(surface);
             if (Build.VERSION.SDK_INT >= 27) w.setNavigationBarColor(surface);
             View decor = w.getDecorView();
@@ -363,6 +364,7 @@ public class MainActivity extends Activity {
             pageReady = true;
             pushInsets();
             deliverAuth();
+            deliverOpen();
             // normally the page says when it is ready; this is only a safety net
             ui.postDelayed(MainActivity.this::onWebReady, 1500);
         }
@@ -517,7 +519,7 @@ public class MainActivity extends Activity {
         Bundle extras = new Bundle();
         extras.putBinder("android.support.customtabs.extra.SESSION", null);
         i.putExtras(extras);
-        i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", darkTheme ? 0xFF151D31 : 0xFFEEF0F3);
+        i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", darkTheme ? 0xFF1A1B1E : 0xFFFFFFFF);
         i.putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 2);
         i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
         try {
@@ -536,6 +538,20 @@ public class MainActivity extends Activity {
             pendingAuth = data.toString();
             deliverAuth();
         }
+        // a widget or a reminder asks for a screen: "home", "settings" or "test/<id>"
+        String open = intent.getStringExtra(Widgets.EXTRA_OPEN);
+        if (open != null && !open.isEmpty()) {
+            intent.removeExtra(Widgets.EXTRA_OPEN);
+            pendingOpen = open;
+            deliverOpen();
+        }
+    }
+
+    private void deliverOpen() {
+        if (!pageReady || pendingOpen == null) return;
+        String o = JSONObject.quote(pendingOpen);
+        pendingOpen = null;
+        js("(function(o){if(window.TQOpenLink)TQOpenLink(o);else try{sessionStorage.setItem('testriq-open',o)}catch(e){}})(" + o + ")");
     }
 
     String takePendingAuth() {

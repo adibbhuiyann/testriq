@@ -45,8 +45,10 @@
    ===================================================================== */
 
 const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io', 'testriq://app'];
-const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
-const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+// Tried first, if Google lists them for this key. Any other Flash model the key can use is tried after these.
+const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite-preview', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const GEMINI = 'https://generativelanguage.googleapis.com';
 const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
 
 /* ---------------------------------------------------------------- rubric */
@@ -141,29 +143,102 @@ function toBase64(buffer) {
   return btoa(binary);
 }
 
-/** Calls Gemini, trying several models until one answers. Returns { data, model }. */
-async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000 } = {}) {
-  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503 });
+/* Which models this Gemini key can use. Google is asked once and the answer is kept for six hours,
+   so a model that Google retires or renames never stops the marking. */
+let modelCache = { at: 0, list: null };
+async function availableModels(env) {
+  if (modelCache.list && Date.now() - modelCache.at < 6 * 3600 * 1000) return modelCache.list;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`${GEMINI}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': env.GEMINI_KEY }, signal: ctrl.signal });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const bad = keyProblem(r.status, body?.error);
+      if (bad) throw bad;
+      return null;
+    }
+    const list = (body.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+    modelCache = { at: Date.now(), list };
+    return list;
+  } catch (e) {
+    if (e.code) throw e;
+    return null; // Google didn't answer the list in time; the built-in list is used instead
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Turns Google's answer about a refused key into a message the app owner can act on. */
+function keyProblem(status, error) {
+  const msg = String(error?.message || '');
+  const reason = JSON.stringify(error?.details || '') + ' ' + String(error?.status || '');
+  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(msg + reason))
+    return Object.assign(new Error('Google says the Gemini key is not valid. Make a new key at aistudio.google.com and save it as GEMINI_KEY in Cloudflare.'), { status: 503, code: 'KEY_INVALID' });
+  if (status === 403 && /leak/i.test(msg))
+    return Object.assign(new Error('Google blocked the Gemini key because it was shared publicly. Make a new key at aistudio.google.com and save it as GEMINI_KEY in Cloudflare.'), { status: 503, code: 'KEY_BLOCKED' });
+  if (status === 403)
+    return Object.assign(new Error('Google refused the Gemini key (' + msg.slice(0, 120) + ').'), { status: 503, code: 'KEY_BLOCKED' });
+  return null;
+}
+
+const usable = (id) => /^gemini-/.test(id) && /flash/.test(id) && !/(image|tts|live|audio|embed|exp|thinking|8b|native|robotics|computer)/.test(id);
+
+/** The models to try, best first. */
+async function modelOrder(env, fast) {
   const preferred = fast ? env.FAST_MODEL : env.MODEL;
-  const models = [...new Set([preferred, ...(fast ? FAST_MODELS : SCORING_MODELS)].filter(Boolean))];
+  const builtIn = fast ? FAST_MODELS : SCORING_MODELS;
+  const have = await availableModels(env);
+  if (!have) return [...new Set([preferred, ...builtIn].filter(Boolean))];
+  const version = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const lite = (id) => (/lite/.test(id) ? 1 : 0);
+  const preview = (id) => (/preview/.test(id) ? 1 : 0);
+  const others = have
+    .filter((id) => usable(id) && !builtIn.includes(id))
+    .sort((a, b) => (fast ? lite(b) - lite(a) : lite(a) - lite(b)) || version(b) - version(a) || preview(a) - preview(b));
+  const list = [...new Set([preferred, ...builtIn.filter((id) => have.includes(id)), ...others].filter(Boolean))];
+  return list.length ? list.slice(0, 7) : [...builtIn];
+}
+
+/** Calls Gemini, trying several models until one answers. Returns { data, model }.
+    With anyAnswer, any reply from Google counts (used by the connection check). */
+async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, anyAnswer = false } = {}) {
+  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503, code: 'NO_KEY' });
+  const models = await modelOrder(env, fast);
   // Marking may take up to 80 s in total, but no single model may use more than 35 s,
   // so a slow or busy model always leaves time for the next one.
   const total = fast ? timeout : Math.max(timeout, 80000);
   const perModel = fast ? 9000 : 35000;
-  let lastError = 'no model answered';
+  const failures = [];
   const started = Date.now();
+  const giveUp = () => {
+    const kinds = failures.map((f) => f.kind);
+    const last = failures.at(-1)?.text || 'no model answered';
+    if (kinds.length && kinds.every((k) => k === 'quota' || k === 'missing') && kinds.includes('quota'))
+      return Object.assign(new Error("Gemini's free allowance for this key is used up for today. It refills at midnight Pacific time (2 PM in Bangladesh)."), { status: 503, code: 'QUOTA', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'missing'))
+      return Object.assign(new Error('None of the Gemini models answered as available (' + last.slice(0, 100) + ').'), { status: 503, code: 'NO_MODEL', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'slow'))
+      return Object.assign(new Error('Gemini took too long to answer. Try again in a minute.'), { status: 504, code: 'SLOW', detail: last });
+    return Object.assign(new Error(last), { status: 502, code: 'MODEL_ERROR' });
+  };
   for (const model of models) {
-    // A short "thinking" budget keeps answers fast. If a model doesn't accept the setting,
-    // it is asked once more without it.
-    for (const limitThinking of [true, false]) {
+    // A small "thinking" budget keeps answers fast. If a model doesn't accept the setting it is
+    // asked again without it, and an answer cut off by the token limit is asked again with more room.
+    let limitThinking = true;
+    let room = maxTokens;
+    for (let tries = 0; tries < 3; tries++) {
       const left = total - (Date.now() - started);
-      if (left < 2500) throw Object.assign(new Error(lastError), { status: 502 });
+      if (left < 2500) throw giveUp();
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), Math.min(left, perModel));
       try {
-        const generationConfig = { responseMimeType: 'application/json', temperature, maxOutputTokens: maxTokens };
+        const generationConfig = { responseMimeType: 'application/json', temperature, maxOutputTokens: room };
         if (limitThinking) generationConfig.thinkingConfig = { thinkingBudget: fast ? 0 : 1024 };
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           signal: ctrl.signal,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
@@ -172,24 +247,38 @@ async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens =
         const body = await r.json().catch(() => ({}));
         if (!r.ok) {
           const msg = String(body?.error?.message || '');
-          lastError = `${model}: ${r.status} ${msg}`.slice(0, 300);
-          if (limitThinking && r.status === 400 && /think/i.test(msg)) continue; // retry this model without the setting
-          break; // 404 unknown model, 429 quota, 5xx busy → try the next model
+          const bad = keyProblem(r.status, body?.error);
+          if (bad) throw bad; // the key itself is refused, so no other model will work either
+          if (limitThinking && r.status === 400 && /think/i.test(msg)) {
+            limitThinking = false;
+            room = Math.max(room, maxTokens + 6000);
+            continue;
+          }
+          const kind = r.status === 429 ? 'quota' : r.status === 404 ? 'missing' : 'error';
+          failures.push({ kind, text: `${model}: ${r.status} ${msg}`.slice(0, 300) });
+          break; // try the next model
         }
-        const text = (body.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+        if (anyAnswer) return { data: { ok: true }, model };
+        const cand = body.candidates?.[0] || {};
+        const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
         const data = parseJSON(text);
         if (data) return { data, model };
-        lastError = `${model}: unreadable answer`;
+        if (cand.finishReason === 'MAX_TOKENS' && room < 16000) {
+          room = Math.min(16000, room * 2 + 2000);
+          continue;
+        }
+        failures.push({ kind: 'error', text: `${model}: unreadable answer (${cand.finishReason || body.promptFeedback?.blockReason || 'no text'})` });
         break;
       } catch (e) {
-        lastError = `${model}: ${e.name === 'AbortError' ? 'timed out' : e.message}`;
+        if (e.code) throw e;
+        failures.push({ kind: e.name === 'AbortError' ? 'slow' : 'error', text: `${model}: ${e.name === 'AbortError' ? 'timed out' : e.message}` });
         break;
       } finally {
         clearTimeout(timer);
       }
     }
   }
-  throw Object.assign(new Error(lastError), { status: 502 });
+  throw giveUp();
 }
 
 function parseJSON(text) {
@@ -409,7 +498,6 @@ ${SPEAKING_OUTPUT.replace('"limitations"', '"transcript":"what you heard, all re
    The app sends one WAV (all answers, 16 kHz mono, at most about 2 minutes). It is passed to
    Gemini's file store as it arrived — no re-encoding here, which keeps the Worker's CPU time tiny —
    used for this one marking, then deleted. */
-const GEMINI = 'https://generativelanguage.googleapis.com';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function uploadAudio(env, blob) {
   const mime = 'audio/wav';
@@ -902,6 +990,7 @@ const LIMITS = {
   transcribe: { device: 600, ip: 4000 },
   weekly: { device: 12, ip: 100 },
   sync: { device: 600, ip: 6000 },
+  check: { ip: 40 },
   signup: { ip: 20 },
   login: { ip: 150 },
   reset: { ip: 15 },
@@ -911,7 +1000,13 @@ const AI_KINDS = new Set(['judge', 'voice', 'writing', 'weekly']);
 async function limit(env, req, kind) {
   const L = LIMITS[kind];
   if (!env.DB || !L) return;
-  const DB = await database(env);
+  let DB;
+  try {
+    DB = await database(env);
+  } catch (e) {
+    console.log('database not ready, letting the request through:', e.message);
+    return;
+  }
   const day = today();
   const dev = (req.headers.get('X-Testriq-Device') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 48);
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
@@ -920,7 +1015,13 @@ async function limit(env, req, kind) {
   if (L.ip) checks.push(['i:' + ip, L.ip]);
   if (AI_KINDS.has(kind)) checks.push(['all', Number(env.DAILY_AI_CAP) || 3000]);
   const up = 'INSERT INTO usage (day, who, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, who, kind) DO UPDATE SET n = n + 1 RETURNING n';
-  const res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
+  let res;
+  try {
+    res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
+  } catch (e) {
+    console.log('usage count failed, letting the request through:', e.message);
+    return; // a database hiccup should never stop a student's marking
+  }
   if (Math.random() < 0.01) await DB.prepare('DELETE FROM usage WHERE day < ?').bind(day).run().catch(() => {});
   checks.forEach(([who, max], i) => {
     const n = res[i]?.results?.[0]?.n || 0;
@@ -955,11 +1056,22 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (!ok) return json({ error: 'Origin not allowed' }, 403, cors);
     if (req.method === 'GET') {
+      // Open the Worker's address with ?check=1 in a browser to test Gemini and see the exact problem.
+      if (new URL(req.url).searchParams.has('check')) {
+        try {
+          await limit(env, req, 'check');
+          const r = await gemini(env, [{ text: 'Reply with {"ok":true}' }], { fast: true, maxTokens: 400, timeout: 20000, anyAnswer: true });
+          const have = modelCache.list || [];
+          return json({ ok: true, working: true, model: r.model, models: have.filter(usable).slice(0, 12) }, 200, cors);
+        } catch (e) {
+          return json({ ok: false, working: false, problem: String(e.message || e).slice(0, 300), code: e.code || 'ERROR', detail: e.detail || undefined }, 200, cors);
+        }
+      }
       return json(
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.5',
+          version: '1.0.6',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
@@ -968,7 +1080,8 @@ export default {
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
-          models: SCORING_MODELS,
+          models: modelCache.list ? modelCache.list.filter(usable).slice(0, 12) : SCORING_MODELS,
+          check: 'Add ?check=1 to this address to test the AI examiner.',
         },
         200,
         cors,
@@ -1012,7 +1125,7 @@ export default {
       if (KIND[b.action]) await limit(env, req, KIND[b.action]);
       switch (b.action) {
         case 'ping': {
-          const r = await gemini(env, [{ text: 'Return {"ok":true}' }], { fast: true, maxTokens: 20, timeout: 15000 });
+          const r = await gemini(env, [{ text: 'Reply with {"ok":true}' }], { fast: true, maxTokens: 400, timeout: 15000, anyAnswer: true });
           return json({ ok: true, model: r.model }, 200, cors);
         }
         case 'followup':

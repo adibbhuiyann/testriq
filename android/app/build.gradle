@@ -51,8 +51,11 @@ android {
                 signingConfig signingConfigs.release
             }
         }
+        // Debug builds are the "Testriq demo" app: their own package name, so a demo installs
+        // next to the Play Store version without replacing it or touching its data.
         debug {
-            versionNameSuffix '-debug'
+            applicationIdSuffix '.demo'
+            versionNameSuffix '-demo'
         }
     }
 
@@ -81,7 +84,7 @@ tasks.register('copyWebAssets', Copy) {
     from(webRoot) {
         include 'index.html', 'bank.js', 'config.js', 'manifest.json', 'icon.svg', 'logo.svg', 'privacy.html'
         // the look: stylesheet, script, 3D stage and icon (web/README.md)
-        include 'web/web.css', 'web/web.js', 'web/stage.js', 'web/icon-96.png'
+        include 'web/web.css', 'web/web.js', 'web/icon-96.png', 'web/fonts/*.woff2', 'web/fonts/OFL.txt'
     }
     into file('src/main/assets/www')
 }

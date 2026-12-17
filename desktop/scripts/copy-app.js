@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const repo = path.join(__dirname, "..", "..");
 const out = path.join(__dirname, "..", "app");
-const files = ["index.html", "bank.js", "config.js", "manifest.json", "icon.svg", "logo.svg", "privacy.html", "web/web.css", "web/web.js", "web/stage.js", "web/icon-96.png"];
+const files = ["index.html", "bank.js", "config.js", "manifest.json", "icon.svg", "logo.svg", "privacy.html", "web/web.css", "web/web.js", "web/icon-96.png", "web/fonts/source-serif-4.woff2", "web/fonts/source-serif-4-italic.woff2", "web/fonts/OFL.txt"];
 
 fs.rmSync(out, { recursive: true, force: true });
 for (const f of files) {

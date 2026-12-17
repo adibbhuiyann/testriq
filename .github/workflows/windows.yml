@@ -5,17 +5,10 @@ name: Build Testriq Windows app
 #   https://github.com/adibbhuiyann/testriq/releases/download/windows/Testriq-Setup.exe
 # The installed app checks the same release for updates and installs them when it closes.
 
+# Runs only when started by hand from the Actions tab. Pushes to main no longer upload a new
+# Windows build to the public release; Windows builds are handed out privately instead.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "index.html"
-      - "bank.js"
-      - "config.js"
-      - "web/**"
-      - "desktop/**"
-      - ".github/workflows/windows.yml"
 
 permissions:
   contents: write

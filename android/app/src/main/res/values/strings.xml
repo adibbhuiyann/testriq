@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Testriq</string>
+    <!-- home-screen widgets -->
+    <string name="widget_buddy_name">Tiq, your study buddy</string>
+    <string name="widget_buddy_desc">Tiq reacts to your streak, your test date and the time of day.</string>
+    <string name="widget_buddy_hello">Hi! Tap for your first test.</string>
+    <string name="widget_countdown_name">Test countdown</string>
+    <string name="widget_countdown_desc">Days left until your IELTS, SAT or PTE test.</string>
+    <string name="widget_countdown_empty">Set your test date</string>
+    <string name="widget_plan_name">Today\'s plan</string>
+    <string name="widget_plan_desc">What to study today and how much is done.</string>
+    <string name="widget_plan_title">Today\'s plan</string>
+    <string name="widget_plan_next">Next up</string>
+    <string name="widget_plan_empty">Choose a test date or a band goal to get a daily plan.</string>
+    <string name="widget_open">Open</string>
+    <string name="widget_streak_name">Streak</string>
+    <string name="widget_streak_desc">Your practice streak and the last seven days.</string>
+    <string name="widget_streak_days">day streak</string>
+    <string name="widget_word_name">Word of the day</string>
+    <string name="widget_word_desc">One useful IELTS word a day, with a meaning and an example. Tap for another.</string>
+    <string name="widget_word_title">Word of the day</string>
+    <string name="widget_word_more">Another</string>
+    <string name="widget_dash">–</string>
 </resources>

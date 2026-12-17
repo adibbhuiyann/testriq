@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#0B1230</color>
-    <color name="window_bg">#E9EBEF</color>
-    <color name="window_bg_dark">#0D1221</color>
+    <color name="window_bg">#F4F6FB</color>
+    <color name="window_bg_dark">#09090A</color>
     <color name="brand_blue">#3968F5</color>
     <color name="icon_bg_start">#315DF0</color>
+    <!-- home-screen widgets: these follow the phone's light or dark setting (values-night) -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_ink">#18181B</color>
+    <color name="widget_ink2">#3F3F46</color>
+    <color name="widget_muted">#71717A</color>
+    <color name="widget_track">#E4E4E7</color>
+    <color name="widget_accent">#0E7490</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_flame">#F97316</color>
 </resources>
