@@ -43,5 +43,5 @@ while j < len(css):
         j += 1; continue
     buf += ch; j += 1
 res.append(buf)
-out.write_text('/* Built from web.src.css by scoping every rule to :root.tq-web. Edit the source, not this file. */\n' + ''.join(res))
+out.write_text(''.join(res) + '\n/* Built from web.src.css by scoping every rule to :root.tq-web. Edit the source, not this file. */\n')
 print('wrote', out, len(out.read_text()))
