@@ -1,8 +1,7 @@
 /* Built from web.src.css by scoping every rule to :root.tq-web. Edit the source, not this file. */
-/* Testriq's look, 1.0.3.5: exam paper, in colour.
-   Warm paper and dark ink, with one strong colour per exam (IELTS red, SAT blue, PTE green) and one per
-   skill, used the same way on every screen: solid blocks for the exams, solid tiles for the skills,
-   the same colour on that skill's progress bars and inside its tests. Headings and reading text in
+/* Testriq's look, 1.0.3.5.
+   The app's own colours (cool white, white cards, navy ink) with the accent colour picked in Settings
+   on buttons, icon tiles, progress bars and the exam-date card. Headings and reading text in
    Source Serif 4 (bundled in web/fonts, so it works offline); everything else in the phone's own font.
    Flat colour, small corners, hairline rules, no gradients, no glow, nothing that floats or scrambles. build.py scopes every rule to :root.tq-web, the class
    index.html puts on <html>, so these rules outrank the app's older layers without touching them. */
@@ -11,19 +10,21 @@
 @font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 400; font-display: swap; src: url("fonts/source-serif-4-italic.woff2") format("woff2"); }
 
 /* ---------- tokens ---------- */
+/* The app's own colours from before 1.0.3.4: cool white, white cards, navy ink, and the accent colour
+   picked in Settings › Appearance. --w-acc is that accent as picked; --w-accent is the same colour at
+   text strength for the theme; --w-block is a shade deeper, for buttons and solid blocks with white text. */
 :root.tq-web {
-  --w-paper: #f4f1ea; --w-paper-2: #ebe6db; --w-paper-3: #ddd6c7; --w-card: #fbf9f4;
-  --w-ink: #1c1b18; --w-ink-2: #45413a; --w-muted: #6b665c; --w-rule: #d9d2c3; --w-rule-2: #c9c1b0;
-  --w-accent: #1d4fc4; --w-accent-ink: #ffffff; --w-accent-wash: #e3eafb;
-  /* exams and skills */
-  --ex-ielts: #c42d3a; --ex-sat: #1d56c9; --ex-pte: #0b7a68;
-  --sk-listening: #0b7d8c; --sk-reading: #2152c4; --sk-writing: #c95f12; --sk-speaking: #c02c5c;
-  --sk-math: #6a40bf; --sk-words: #2c7a34; --sk-mock: #33378a;
-  --ex: var(--w-accent); --sk: var(--w-accent);
-  --w-good: #2d6a3e; --w-good-wash: #e2eee3; --w-bad: #b3362b; --w-bad-wash: #f5e2de; --w-warn: #8a5a00;
+  --w-acc: #3968f5;
+  --w-paper: #f4f6fb; --w-paper-2: #eef1f7; --w-paper-3: #e1e6ef; --w-card: #ffffff;
+  --w-ink: #17213a; --w-ink-2: #3a4660; --w-muted: #6b7891; --w-rule: #e6eaf2; --w-rule-2: #d3d9e5;
+  --w-accent: var(--w-acc); --w-block: color-mix(in srgb, var(--w-acc) 88%, #000); --w-accent-ink: #ffffff;
+  --w-accent-wash: color-mix(in srgb, var(--w-acc) 11%, #fff);
+  --w-good: #118b64; --w-good-wash: #e3f4ec; --w-bad: #d0445a; --w-bad-wash: #fbe7ea; --w-warn: #9a6200;
+  --ex: var(--w-block); --sk: var(--w-block);
+  --w-shadow: 0 1px 2px rgb(23 33 58 / 0.04), 0 6px 18px -10px rgb(23 33 58 / 0.14);
   --w-serif: "Source Serif 4", "Noto Serif", Georgia, "Times New Roman", serif;
   --w-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
-  --w-r: 10px; --w-r-sm: 8px; --w-r-xs: 4px;
+  --w-r: 14px; --w-r-sm: 10px; --w-r-xs: 6px;
   --w-ease: cubic-bezier(0.2, 0, 0, 1); --w-short: 160ms;
   /* the app's own variables, pointed at these colours */
   --bg: var(--w-paper); --surface: var(--w-card); --surface2: var(--w-paper-2); --ink: var(--w-ink); --muted: var(--w-muted); --line: var(--w-rule); --line2: var(--w-rule-2);
@@ -32,30 +33,20 @@
   --font-display: var(--w-serif); --font-body: var(--w-sans);
 }
 :root.tq-web[data-theme=dark] {
-  --w-paper: #161513; --w-paper-2: #201e1b; --w-paper-3: #2c2925; --w-card: #1c1a17;
-  --w-ink: #ece7dc; --w-ink-2: #cfc8bb; --w-muted: #a39c8f; --w-rule: #36322c; --w-rule-2: #4a453d;
-  --w-accent: #8fb0f5; --w-accent-ink: #0f1622; --w-accent-wash: #1e2840;
-  --ex-ielts: #b8303c; --ex-sat: #2458c0; --ex-pte: #0e7563;
-  --sk-listening: #1a96a6; --sk-reading: #4f7be0; --sk-writing: #e07a2e; --sk-speaking: #e05583;
-  --sk-math: #8f6ae0; --sk-words: #4fa358; --sk-mock: #7378d6;
-  --w-good: #8cc79a; --w-good-wash: #1d2b20; --w-bad: #ee8b7f; --w-bad-wash: #34201c; --w-warn: #e0b45c;
+  --w-paper: #0d1221; --w-paper-2: #161e33; --w-paper-3: #222c45; --w-card: #151d31;
+  --w-ink: #edf2ff; --w-ink-2: #c5cee3; --w-muted: #9daac4; --w-rule: #293550; --w-rule-2: #38466a;
+  --w-accent: color-mix(in srgb, var(--w-acc) 72%, #fff); --w-block: color-mix(in srgb, var(--w-acc) 84%, #000); --w-accent-ink: #ffffff;
+  --w-accent-wash: color-mix(in srgb, var(--w-acc) 20%, #151d31);
+  --w-good: #4cc79a; --w-good-wash: #14302a; --w-bad: #f07a8c; --w-bad-wash: #3a1d26; --w-warn: #e0b45c;
+  --w-shadow: none;
   color-scheme: dark;
 }
-/* the accent colours in Settings, darkened to ink strength so white text stays readable on them */
-:root.tq-web[data-accent=indigo] { --w-accent: #3f3a9e; } :root.tq-web[data-accent=violet] { --w-accent: #5b3fae; }
-:root.tq-web[data-accent=purple] { --w-accent: #6e2f9c; } :root.tq-web[data-accent=pink] { --w-accent: #a42a63; }
-:root.tq-web[data-accent=rose] { --w-accent: #a8324f; } :root.tq-web[data-accent=red] { --w-accent: #a8291f; }
-:root.tq-web[data-accent=orange] { --w-accent: #a3470f; } :root.tq-web[data-accent=amber] { --w-accent: #82560a; }
-:root.tq-web[data-accent=lime] { --w-accent: #456112; } :root.tq-web[data-accent=green] { --w-accent: #23683a; }
-:root.tq-web[data-accent=emerald] { --w-accent: #0f6550; } :root.tq-web[data-accent=teal] { --w-accent: #0d6168; }
-:root.tq-web[data-accent=sky] { --w-accent: #0b5a86; } :root.tq-web[data-accent=graphite] { --w-accent: #3a3f47; }
-:root.tq-web[data-theme=dark][data-accent=indigo] { --w-accent: #a9a5f0; } :root.tq-web[data-theme=dark][data-accent=violet] { --w-accent: #b9a6f0; }
-:root.tq-web[data-theme=dark][data-accent=purple] { --w-accent: #c9a2ea; } :root.tq-web[data-theme=dark][data-accent=pink] { --w-accent: #f0a0c4; }
-:root.tq-web[data-theme=dark][data-accent=rose] { --w-accent: #f0a1b3; } :root.tq-web[data-theme=dark][data-accent=red] { --w-accent: #f19a90; }
-:root.tq-web[data-theme=dark][data-accent=orange] { --w-accent: #f0ad7c; } :root.tq-web[data-theme=dark][data-accent=amber] { --w-accent: #e9c071; }
-:root.tq-web[data-theme=dark][data-accent=lime] { --w-accent: #b6d27a; } :root.tq-web[data-theme=dark][data-accent=green] { --w-accent: #93d0a3; }
-:root.tq-web[data-theme=dark][data-accent=emerald] { --w-accent: #86d1bb; } :root.tq-web[data-theme=dark][data-accent=teal] { --w-accent: #86cdd2; }
-:root.tq-web[data-theme=dark][data-accent=sky] { --w-accent: #8cc4ea; } :root.tq-web[data-theme=dark][data-accent=graphite] { --w-accent: #c2c7cf; }
+/* the accent colours in Settings, as the app has always had them */
+:root.tq-web[data-accent=blue] { --w-acc: #3968f5; } :root.tq-web[data-accent=indigo] { --w-acc: #4f46e5; } :root.tq-web[data-accent=violet] { --w-acc: #7959ed; }
+:root.tq-web[data-accent=purple] { --w-acc: #9333ea; } :root.tq-web[data-accent=pink] { --w-acc: #db2777; } :root.tq-web[data-accent=rose] { --w-acc: #e0457b; }
+:root.tq-web[data-accent=red] { --w-acc: #dc2626; } :root.tq-web[data-accent=orange] { --w-acc: #ea580c; } :root.tq-web[data-accent=amber] { --w-acc: #c27c0e; }
+:root.tq-web[data-accent=lime] { --w-acc: #4d7c0f; } :root.tq-web[data-accent=green] { --w-acc: #16a34a; } :root.tq-web[data-accent=emerald] { --w-acc: #059669; }
+:root.tq-web[data-accent=teal] { --w-acc: #0f9fae; } :root.tq-web[data-accent=sky] { --w-acc: #0284c7; } :root.tq-web[data-accent=graphite] { --w-acc: #475569; }
 
 /* ---------- base ---------- */
 :root.tq-web { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent; }
@@ -119,9 +110,9 @@
 /* ---------- controls ---------- */
 :root.tq-web .btn { border-radius: var(--w-r-sm); font-family: var(--w-sans); font-weight: 600; letter-spacing: 0; box-shadow: none; text-transform: none; transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease), color var(--w-short) var(--w-ease); }
 :root.tq-web .btn:active:not(:disabled) { transform: none; }
-:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary) { background: var(--w-accent); border: 1px solid var(--w-accent); color: var(--w-accent-ink); box-shadow: none; background-image: none; }
-:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary):hover:not(:disabled) { background: color-mix(in srgb, var(--w-accent) 86%, #000); }
-:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary):active:not(:disabled) { background: color-mix(in srgb, var(--w-accent) 76%, #000); }
+:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary) { background: var(--w-block); border: 1px solid var(--w-block); color: #fff; box-shadow: none; background-image: none; }
+:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary):hover:not(:disabled) { background: color-mix(in srgb, var(--w-block) 88%, #000); }
+:root.tq-web :is(.btn.primary, .primary.btn, button.primary, .wl-primary):active:not(:disabled) { background: color-mix(in srgb, var(--w-block) 78%, #000); }
 :root.tq-web :is(.btn.ghost, .ghost) { background: transparent; border: 1px solid var(--w-rule-2); color: var(--w-ink); box-shadow: none; }
 :root.tq-web :is(.btn.ghost, .ghost):hover:not(:disabled) { background: var(--w-paper-2); border-color: var(--w-ink-2); }
 :root.tq-web :is(.btn.white, .btn.glass) { background: var(--w-card); color: var(--w-ink); border: 1px solid var(--w-rule-2); box-shadow: none; backdrop-filter: none; }
@@ -139,7 +130,7 @@
 :root.tq-web .switch, :root.tq-web input[type=checkbox], :root.tq-web input[type=radio] { accent-color: var(--w-accent); }
 
 /* ---------- surfaces: paper, a hairline rule, nothing floating ---------- */
-:root.tq-web :is(.panel, .coursecard, .seccard, .foldercard, .classrow, .testcard, .infocard, .goal-card, .acct-card, .resume-card, .continue, .stat, .esttile, .band-tile, .examiner-option, .target-opt, .libgroup, .quitcard, .sgroup, .rv-card, .tq-banner, .report-banner, .weekly-cta, .practice-plan, .tq-empty, .examiner-picker, .live-ex, .lj, .cue, .weekly-history, .empty) { box-shadow: none !important; border: 1px solid var(--w-rule); background: var(--w-card); background-image: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--w-r); }
+:root.tq-web :is(.panel, .coursecard, .seccard, .foldercard, .classrow, .testcard, .infocard, .goal-card, .acct-card, .resume-card, .continue, .stat, .esttile, .band-tile, .examiner-option, .target-opt, .libgroup, .quitcard, .sgroup, .rv-card, .tq-banner, .report-banner, .weekly-cta, .practice-plan, .tq-empty, .examiner-picker, .live-ex, .lj, .cue, .weekly-history, .empty) { box-shadow: var(--w-shadow) !important; border: 1px solid var(--w-rule); background: var(--w-card); background-image: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--w-r); }
 :root.tq-web :is(.classrow, .testcard, .esttile, .band-tile, .examiner-option, .libgroup) { border-radius: var(--w-r-sm); }
 :root.tq-web :is(.coursecard, .seccard, .foldercard, .classrow, .testcard, .examiner-option, .target-opt) { transition: background-color var(--w-short) var(--w-ease), border-color var(--w-short) var(--w-ease); transform: none !important; }
 :root.tq-web :is(.coursecard, .seccard, .foldercard, .classrow, .testcard, .examiner-option, .target-opt):hover { border-color: var(--w-rule-2); background: color-mix(in srgb, var(--w-card) 60%, var(--w-paper-2)); box-shadow: none; }
@@ -160,11 +151,6 @@
 :root.tq-web :is(.progress span, .minibar span, .qclock span, .nb-meter i.on, .lj-bars i::after, .lj-trail .trail i) { background: var(--w-accent) !important; background-image: none !important; }
 :root.tq-web .progress, :root.tq-web .minibar { background: var(--w-paper-3); border-radius: 2px; height: 4px; }
 :root.tq-web .progress span, :root.tq-web .minibar span { border-radius: 2px; }
-
-/* ---------- colour keys, set by web.js from the exam or skill a block belongs to ---------- */
-:root.tq-web [data-exam=ielts] { --ex: var(--ex-ielts); } :root.tq-web [data-exam=sat] { --ex: var(--ex-sat); } :root.tq-web [data-exam=pte] { --ex: var(--ex-pte); }
-:root.tq-web [data-skill=listening] { --sk: var(--sk-listening); } :root.tq-web [data-skill=reading] { --sk: var(--sk-reading); } :root.tq-web [data-skill=writing] { --sk: var(--sk-writing); }
-:root.tq-web [data-skill=speaking] { --sk: var(--sk-speaking); } :root.tq-web [data-skill=math] { --sk: var(--sk-math); } :root.tq-web [data-skill=words] { --sk: var(--sk-words); } :root.tq-web [data-skill=mock] { --sk: var(--sk-mock); }
 
 /* ---------- page heads: a plain serif heading and a line of text, no banners ---------- */
 :root.tq-web .pagehead h1, :root.tq-web .course-hero h1, :root.tq-web .hero h1, :root.tq-web .profilehero h1 { font-family: var(--w-serif); font-weight: 600; font-size: clamp(1.75rem, 1vw + 1.4rem, 2.375rem); letter-spacing: -0.015em; line-height: 1.15; color: var(--w-ink); }
@@ -199,7 +185,7 @@
 :root.tq-web .goal-pick-head h2 { font-family: var(--w-serif); font-size: 1.25rem; margin: 2px 0 4px; }
 :root.tq-web .goal-pick-head p { color: var(--w-ink-2); font-size: 0.9375rem; }
 :root.tq-web .target-grid { display: grid; grid-template-columns: 1fr; gap: 0; border: 1px solid var(--w-rule); border-radius: var(--w-r-sm); overflow: hidden; margin-top: 12px; }
-:root.tq-web .target-opt { display: grid; grid-template-columns: 6.5rem 1fr; grid-template-areas: "band tag" "band desc" "band meta"; column-gap: 12px; row-gap: 0; align-items: start; text-align: left; border: 0 !important; border-bottom: 1px solid var(--w-rule) !important; border-radius: 0 !important; padding: 12px 14px; background: var(--w-card); }
+:root.tq-web .target-opt { box-shadow: none !important; display: grid; grid-template-columns: 6.5rem 1fr; grid-template-areas: "band tag" "band desc" "band meta"; column-gap: 12px; row-gap: 0; align-items: start; text-align: left; border: 0 !important; border-bottom: 1px solid var(--w-rule) !important; border-radius: 0 !important; padding: 12px 14px; background: var(--w-card); }
 :root.tq-web .target-opt:last-child { border-bottom: 0 !important; }
 :root.tq-web .target-opt .t-band { grid-area: band; font-family: var(--w-serif); font-weight: 600; font-size: 1.125rem; color: var(--w-ink); align-self: center; }
 :root.tq-web .target-opt .t-tag { grid-area: tag; color: var(--w-ink); font-size: 0.875rem; }
@@ -208,7 +194,7 @@
 :root.tq-web .target-opt.on, :root.tq-web .target-opt[aria-pressed=true], :root.tq-web .target-opt.active, :root.tq-web .target-opt.selected { background: var(--w-accent-wash); box-shadow: inset 3px 0 0 var(--w-accent) !important; }
 /* numbers: one strip with rules between, instead of four boxes */
 :root.tq-web .grid.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--w-rule); border-radius: var(--w-r); background: var(--w-card); overflow: hidden; }
-:root.tq-web .grid.stats .stat { border: 0; border-right: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 12px 10px; min-width: 0; }
+:root.tq-web .grid.stats .stat { box-shadow: none !important; border: 0; border-right: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 12px 10px; min-width: 0; }
 :root.tq-web .grid.stats .stat:last-child { border-right: 0; }
 :root.tq-web .stat .statTop { font-size: 0.75rem; }
 :root.tq-web .stat strong, :root.tq-web .stat b { font-family: var(--w-serif); font-weight: 600; font-size: 1.375rem; line-height: 1.2; color: var(--w-ink); white-space: nowrap; }
@@ -235,7 +221,7 @@
 
 /* ---------- course pages: skills and sections as lists ---------- */
 :root.tq-web .secgrid { display: grid; grid-template-columns: 1fr; gap: 0; border: 1px solid var(--w-rule); border-radius: var(--w-r); overflow: hidden; background: var(--w-card); }
-:root.tq-web .secgrid .seccard { border: 0; border-bottom: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 14px 16px; }
+:root.tq-web .secgrid .seccard { box-shadow: none !important; border: 0; border-bottom: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 14px 16px; }
 :root.tq-web .secgrid .seccard:last-child { border-bottom: 0; }
 :root.tq-web .seccard .secicon { width: 40px; height: 40px; }
 :root.tq-web .seccard .sectext p { color: var(--w-ink-2); font-size: 0.875rem; }
@@ -269,7 +255,7 @@
 :root.tq-web .option.correct { border-color: var(--w-good); background: var(--w-good-wash) !important; }
 :root.tq-web .option.incorrect { border-color: var(--w-bad); background: var(--w-bad-wash) !important; }
 :root.tq-web .optkey { border-radius: var(--w-r-xs); background: transparent; border: 1px solid var(--w-rule-2); color: var(--w-ink-2); font-weight: 600; box-shadow: none; }
-:root.tq-web .option.selected .optkey { background: var(--w-accent); border-color: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web .option.selected .optkey { background: var(--w-block); border-color: var(--w-block); color: #fff; }
 :root.tq-web .option.correct .optkey { background: var(--w-good); border-color: var(--w-good); color: var(--w-paper); }
 :root.tq-web .option.incorrect .optkey { background: var(--w-bad); border-color: var(--w-bad); color: var(--w-paper); }
 :root.tq-web .qdot { background: var(--w-paper-3); }
@@ -305,7 +291,7 @@
 :root.tq-web .wl-hero p { color: var(--w-ink-2); font-size: 1.0625rem; line-height: 1.5; max-width: 30rem; }
 :root.tq-web .wl-card { background: var(--w-card); background-image: none; border: 1px solid var(--w-rule); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--w-r); color: var(--w-ink); padding: 20px; }
 :root.tq-web .wl-btn { border-radius: var(--w-r-sm); font-weight: 600; letter-spacing: 0; box-shadow: none; min-height: 50px; font-size: 1rem; transform: none !important; }
-:root.tq-web .wl-primary { background: var(--w-accent); color: var(--w-accent-ink); }
+:root.tq-web .wl-primary { background: var(--w-block); color: #fff; }
 :root.tq-web .wl-outline, :root.tq-web .wl-social { background: transparent; border: 1px solid var(--w-rule-2); color: var(--w-ink); }
 :root.tq-web .wl-outline:hover, :root.tq-web .wl-social:hover { background: var(--w-paper-2); }
 :root.tq-web .wl-link, :root.tq-web .wl-inline { color: var(--w-accent); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; min-height: 44px; }
@@ -338,6 +324,7 @@
 :root.tq-web .w-deck-tilt { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
 :root.tq-web .w-deck-in { position: absolute; inset: 0; transform-style: preserve-3d; animation: w-rock 9s ease-in-out infinite; }
 @keyframes w-rock { 0%, 100% { transform: rotateY(-5deg) rotateX(4deg); } 50% { transform: rotateY(5deg) rotateX(1deg); } }
+:root.tq-web .w-dc[data-exam=pte] { --ex: color-mix(in srgb, var(--w-acc) 58%, #14203d); } :root.tq-web .w-dc[data-exam=sat] { --ex: color-mix(in srgb, var(--w-acc) 78%, #14203d); } :root.tq-web .w-dc[data-exam=ielts] { --ex: var(--w-block); }
 :root.tq-web .w-dc { --i: 0; position: absolute; left: 50%; top: 14px; width: 188px; height: 232px; margin-left: -94px; padding: 14px 16px; border-radius: 16px; background: var(--ex); color: #fff; display: flex; flex-direction: column; box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 22px 34px -18px rgb(20 16 10 / 0.55), 0 4px 10px -4px rgb(20 16 10 / 0.25);
   transform: translateX(calc((var(--i) - 1) * 86px)) translateZ(calc(var(--i) * 34px - 40px)) rotateZ(calc((var(--i) - 1) * 9deg)) rotateY(calc((var(--i) - 1) * -10deg));
   transition: transform 420ms cubic-bezier(0.2, 0.9, 0.25, 1.1), opacity 260ms ease; backface-visibility: hidden; }
@@ -383,21 +370,18 @@
 :root.tq-web .srow { border-top: 1px solid var(--w-rule); }
 :root.tq-web .s-why { border-left-color: var(--w-bad) !important; background: var(--w-bad-wash) !important; border-radius: 0 var(--w-r-xs) var(--w-r-xs) 0 !important; }
 
-/* ---------- colour: exams as solid blocks ---------- */
+/* ---------- colour: the accent on icon tiles, rings and bars ---------- */
 :root.tq-web .grid.examgrid { gap: 10px; border: 0; border-radius: 0; background: transparent; overflow: visible; }
-:root.tq-web .examgrid .coursecard[data-exam] { background: var(--ex); color: #fff; border: 0 !important; border-radius: 14px; padding: 16px 18px; }
-:root.tq-web .examgrid .coursecard[data-exam]:hover { background: color-mix(in srgb, var(--ex) 88%, #000); }
-:root.tq-web .examgrid .coursecard[data-exam]:active { background: color-mix(in srgb, var(--ex) 78%, #000); }
-:root.tq-web .examgrid .coursecard[data-exam] h3 { color: #fff; font-family: var(--w-serif); font-size: 1.25rem; letter-spacing: -0.01em; }
-:root.tq-web .examgrid .coursecard[data-exam] p { color: rgb(255 255 255 / 0.88); }
-:root.tq-web .examgrid .coursecard[data-exam] .courseFoot small { color: rgb(255 255 255 / 0.82); }
-:root.tq-web .examgrid .coursecard[data-exam] .courseIcon { background: rgb(255 255 255 / 0.16) !important; color: #fff !important; border: 0 !important; }
-:root.tq-web .coursecard[data-exam] .ring { color: #fff; }
-:root.tq-web .coursecard[data-exam] .ring-fg { stroke: #fff; }
-:root.tq-web .coursecard[data-exam] .ring-bg { stroke: rgb(255 255 255 / 0.28); }
-:root.tq-web .examgrid .coursecard[data-exam] .progress { background: rgb(255 255 255 / 0.26); }
-:root.tq-web .examgrid .coursecard[data-exam] .progress span { background: #fff !important; }
-:root.tq-web .w-exams button[aria-current=page][data-exam] { background: var(--ex); color: #fff; }
+:root.tq-web .examgrid .coursecard { background: var(--w-card); border: 1px solid var(--w-rule) !important; border-radius: var(--w-r); padding: 16px; }
+:root.tq-web .examgrid .coursecard:hover { border-color: color-mix(in srgb, var(--w-accent) 40%, var(--w-rule)) !important; background: var(--w-card); }
+:root.tq-web .examgrid .coursecard h3 { font-family: var(--w-serif); font-size: 1.1875rem; letter-spacing: -0.01em; }
+:root.tq-web .examgrid .coursecard .courseIcon { background: var(--w-block) !important; color: #fff !important; border: 0 !important; border-radius: 12px !important; width: 44px; height: 44px; }
+:root.tq-web .examgrid .coursecard { grid-template-columns: 44px 1fr auto; }
+:root.tq-web .coursecard .ring { color: var(--w-ink-2); }
+:root.tq-web .coursecard .ring-fg { stroke: var(--w-accent); }
+:root.tq-web .coursecard .ring-bg { stroke: var(--w-paper-3); }
+:root.tq-web .examgrid .coursecard .progress span { background: var(--w-accent) !important; }
+:root.tq-web .w-exams button[aria-current=page] { background: var(--w-block); color: #fff; }
 /* a course page opens under its exam's colour */
 :root.tq-web #main[data-exam] .course-hero { background: var(--ex); color: #fff; border: 0; border-radius: 16px; padding: 20px; margin-top: 4px; }
 :root.tq-web #main[data-exam] .course-hero :is(h1, p, small, .eyebrow) { color: #fff; }
@@ -427,8 +411,8 @@
 :root.tq-web #practice[data-skill] :is(.qdot.on, .qdot.done, .qdot.current) { background: var(--sk); }
 :root.tq-web #practice[data-skill] .testtop .pill:first-child { background: var(--sk); color: #fff; }
 /* the speaking room: a ring in the speaking colour round the examiner */
-:root.tq-web .live-lobby .live-av.big { box-shadow: 0 0 0 3px var(--w-paper), 0 0 0 5px var(--sk-speaking) !important; }
-:root.tq-web .live-av.talk { box-shadow: 0 0 0 2px var(--w-paper), 0 0 0 4px var(--sk-speaking) !important; }
+:root.tq-web .live-lobby .live-av.big { box-shadow: 0 0 0 3px var(--w-paper), 0 0 0 5px var(--w-accent) !important; }
+:root.tq-web .live-av.talk { box-shadow: 0 0 0 2px var(--w-paper), 0 0 0 4px var(--w-accent) !important; }
 :root.tq-web .bottomnav .navbtn.active, :root.tq-web .bottomnav .navbtn[aria-current=page] { color: var(--w-accent); }
 :root.tq-web .stat strong, :root.tq-web .stat b { color: var(--w-ink); }
 
@@ -444,8 +428,7 @@
 :root.tq-web #main[data-skill] .sechead h1 { color: var(--w-ink); }
 
 /* ---------- the exam date: days left, today's tasks, the road map ---------- */
-:root.tq-web .xd { --ex: var(--w-accent); margin: 14px 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--w-rule); background: var(--w-card); }
-:root.tq-web .xd[data-exam=ielts] { --ex: var(--ex-ielts); } :root.tq-web .xd[data-exam=sat] { --ex: var(--ex-sat); } :root.tq-web .xd[data-exam=pte] { --ex: var(--ex-pte); }
+:root.tq-web .xd { --ex: var(--w-block); margin: 14px 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--w-rule); background: var(--w-card); box-shadow: var(--w-shadow); }
 :root.tq-web .xd-top { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; padding: 18px 18px 16px; background: var(--ex); color: #fff; }
 :root.tq-web .xd-top > div > small { display: block; font-weight: 600; font-size: 0.8125rem; color: rgb(255 255 255 / 0.85); margin-right: 64px; }
 :root.tq-web .xd-top h2 { margin: 2px 0 0; color: #fff; font-family: var(--w-serif); font-weight: 600; font-size: 1.1875rem; line-height: 1.25; }

@@ -4677,7 +4677,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
     root.dataset.accent = state.accent || "blue";
     root.classList.toggle("native-app", NATIVE);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = state.theme === "dark" ? "#161513" : "#f4f1ea";
+    if (meta) meta.content = state.theme === "dark" ? "#0d1221" : "#f4f6fb";
     TQNative.call("setTheme", barsDark());
     applyAccent();
     if (SP) {
@@ -4732,8 +4732,8 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
       st.setProperty("--blue", state.accentCustom);
       st.setProperty("--acc1", state.accentCustom);
       st.setProperty("--acc2", `hsl(${(h + 32) % 360} ${Math.min(90, sa + 5)}% ${Math.min(65, l + 6)}%)`);
-      st.setProperty("--w-accent", state.accentCustom);
-    } else ["--blue", "--acc1", "--acc2", "--w-accent"].forEach((k) => st.removeProperty(k));
+      st.setProperty("--w-acc", state.accentCustom);
+    } else ["--blue", "--acc1", "--acc2", "--w-acc"].forEach((k) => st.removeProperty(k));
   }
   if (mq && mq.addEventListener)
     mq.addEventListener("change", () => {
