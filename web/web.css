@@ -94,6 +94,8 @@
 
 /* labels: small, sentence case, never tracked capitals */
 :root.tq-web :is(.eyebrow, .tag, .navlabel, .wl-kicker, .gv-sec-top small, .tagk, .t-tag, .grouptitle, .infocard span, .sgroup > h3, .nb-tag, .rv-card > small, .lj-band small, .statTop) { font-family: var(--w-sans); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; color: var(--w-muted); background: none; padding: 0; border: 0; }
+/* the live band label sits inside a 52px tile: keep it small, on one line, in the tile's own ink */
+:root.tq-web .lj-band small { font-size: 0.5625rem; line-height: 1.1; white-space: nowrap; color: inherit; opacity: 0.88; }
 :root.tq-web .pill { font-family: var(--w-sans); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; padding: 3px 10px; border-radius: var(--w-r-xs); background: var(--w-paper-2); color: var(--w-ink-2); border: 0; }
 :root.tq-web .pill.good { background: var(--w-good-wash); color: var(--w-good); }
 :root.tq-web .pill.bad { background: var(--w-bad-wash); color: var(--w-bad); }
