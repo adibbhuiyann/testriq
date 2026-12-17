@@ -1,6 +1,7 @@
 /* Testriq's look, part two: what goes with web/web.css.
-   The website's header, its scrambling words, its 3D stage on the welcome screen, the dashboard and the
-   course pages, and links from the website straight to an exam, a skill or a test (?open=...).
+   The header's mark and exam switch, labels in sentence case, a short fade between questions, and links
+   from the website straight to an exam, a skill or a test (?open=...). Since 1.0.3.5 there are no 3D
+   objects and no scrambling headlines: the app keeps still, plain headings.
    Loaded on every screen, on the web and in the Android app. Everything here is an extra:
    without it the app works and reads the same. */
 (() => {
@@ -88,6 +89,7 @@
   let stageAsked = false;
   const stageApi = () => window.testriqStage;
   function loadStage() {
+    return; // 1.0.3.5: no 3D stage in the app
     if (stageAsked) return;
     stageAsked = true;
     const s = doc.createElement('script');
@@ -139,7 +141,7 @@
       const nav = doc.createElement('nav');
       nav.className = 'w-exams';
       nav.setAttribute('aria-label', 'Exams');
-      nav.innerHTML = ['IELTS', 'SAT', 'PTE'].map((x) => `<button type="button" data-wexam="${x}">${x}</button>`).join('');
+      nav.innerHTML = ['IELTS', 'SAT', 'PTE'].map((x) => `<button type="button" data-wexam="${x}" data-exam="${x.toLowerCase()}">${x}</button>`).join('');
       nav.addEventListener('click', (e) => {
         const b = e.target.closest('[data-wexam]');
         const open = app('openCourse');
@@ -155,6 +157,8 @@
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
+
+  const calm = () => reduced || motion.paused || doc.documentElement.classList.contains('rm');
 
   /* ---------- labels set in capitals in the markup, in sentence case here ---------- */
   const CAPS = [
@@ -172,17 +176,97 @@
     }
   }
 
+  /* ---------- colour: each exam and each skill keeps one colour everywhere it appears ---------- */
+  const EXAM_KEY = (t) => (/IELTS/i.test(t) ? 'ielts' : /\bSAT\b/i.test(t) ? 'sat' : /PTE/i.test(t) ? 'pte' : '');
+  const SKILL_KEY = (t) => (/speaking/i.test(t) ? 'speaking' : /writing/i.test(t) && !/reading/i.test(t) ? 'writing' : /listening/i.test(t) ? 'listening'
+    : /math/i.test(t) ? 'math' : /reading/i.test(t) ? 'reading' : /grammar|vocab/i.test(t) ? 'words' : /mock|full test|practice test/i.test(t) ? 'mock' : '');
+  function paint(root) {
+    if (!root) return;
+    root.querySelectorAll('.coursecard:not([data-exam])').forEach((c) => { const k = EXAM_KEY(($('h3', c) || c).textContent); if (k) c.dataset.exam = k; });
+    root.querySelectorAll('.seccard:not([data-skill]), .foldercard:not([data-skill])').forEach((c) => { const k = SKILL_KEY(($('h3', c) || c).textContent); if (k) c.dataset.skill = k; });
+    root.querySelectorAll('.libgroup:not([data-skill])').forEach((c) => { const k = SKILL_KEY(($('.lib-name b', c) || c).textContent); if (k) c.dataset.skill = k; });
+    const hero = $('.course-hero', root);
+    const main = $('#main');
+    if (main) {
+      const crumb = ($('.crumbbar .trail', root) || {}).textContent || '';
+      const k = EXAM_KEY(hero ? ($('h1', hero) || hero).textContent : crumb);
+      if (k) main.dataset.exam = k; else delete main.dataset.exam;
+      const sk = hero ? '' : SKILL_KEY(crumb.replace(/^.*?(IELTS|SAT|PTE)[^›·]*/i, ''));
+      if (sk) main.dataset.skill = sk; else delete main.dataset.skill;
+    }
+    root.querySelectorAll('.panel.continue:not([data-exam])').forEach((c) => { const k = EXAM_KEY(c.textContent); if (k) c.dataset.exam = k; });
+    root.querySelectorAll('.goal-card:not([data-exam])').forEach((c) => { const k = EXAM_KEY(($('.eyebrow', c) || c).textContent); if (k) c.dataset.exam = k; });
+  }
+  function paintTest() {
+    const dlg = $('#practice');
+    if (!dlg) return;
+    const t = (($('#dialogTitle') || {}).textContent || '') + ' ' + ((($('#modalBody .testtop .pill') || {}).textContent) || '');
+    const sk = SKILL_KEY(t), ex = EXAM_KEY(t);
+    if (sk) dlg.dataset.skill = sk; else delete dlg.dataset.skill;
+    if (ex) dlg.dataset.exam = ex;
+  }
+
   /* ---------- the welcome screen: the website's hero ---------- */
   function welcome() {
     const wl = $('#welcome');
     if (!wl || wl.dataset.web) return;
     wl.dataset.web = '1';
-    const inner = $('.wl-inner', wl);
-    const stage = stageHost('home', 'w-stage--welcome');
-    wl.insertBefore(stage, inner);
-    const h = $('.wl-hero h1', wl);
-    if (h) movingHead(h, 'An examiner who listens for', ['fluency.', 'vocabulary.', 'grammar.', 'pronunciation.']);
-    new MutationObserver(() => { placeStage(); if (wl.hidden) runDeepLink(); }).observe(wl, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    deck(wl);
+    new MutationObserver(() => { if (wl.hidden) runDeepLink(); else deal(); }).observe(wl, { attributes: true, attributeFilter: ['hidden', 'class'] });
+  }
+
+  /* ---------- the sign-in screen: three exam cards, fanned out in 3D ----------
+     They deal in when the screen opens, lean towards the finger or the way the phone is tilted, and a
+     tap brings the next card to the front. Plain CSS 3D; still for anyone who asks for less motion. */
+  const DECK = [
+    { exam: 'pte', html: '<small>PTE Academic</small><div class="w-dc-wave">' + [5, 9, 14, 8, 17, 11, 6, 13, 18, 9, 5, 12, 16, 7, 10, 15, 6, 11].map((h) => `<i style="--h:${h}"></i>`).join('') + '</div><p>Repeat sentence</p><b>79</b><span>overall score</span>' },
+    { exam: 'sat', html: '<small>Digital SAT</small><div class="w-dc-q"><p>If 3x + 7 = 22, what is the value of x?</p><ol><li>3</li><li class="on">5</li><li>7</li><li>15</li></ol></div><b>1450</b><span>total score</span>' },
+    { exam: 'ielts', html: '<small>IELTS Speaking</small><div class="w-dc-ex"><img src="web/zara.jpg" alt="" width="44" height="44"><p><em>Zara Ahmed</em>Tell me about the area where you live.</p></div><b>7.5</b><span>band estimate</span>' },
+  ];
+  let deckEl = null, tiltOn = false;
+  function deck(wl) {
+    const hero = $('.wl-hero', wl);
+    if (!hero || $('.w-deck', wl)) return;
+    deckEl = doc.createElement('div');
+    deckEl.className = 'w-deck';
+    deckEl.setAttribute('aria-hidden', 'true');
+    deckEl.innerHTML = `<div class="w-deck-tilt"><div class="w-deck-in">${DECK.map((c, i) => `<div class="w-dc" data-exam="${c.exam}" style="--i:${i}">${c.html}</div>`).join('')}</div></div>`;
+    hero.before(deckEl);
+    deckEl.addEventListener('click', () => {
+      const cards = [...deckEl.querySelectorAll('.w-dc')];
+      const front = cards[cards.length - 1];
+      front.classList.add('w-dc-out');
+      setTimeout(() => {
+        front.classList.remove('w-dc-out');
+        front.parentNode.prepend(front);
+        [...deckEl.querySelectorAll('.w-dc')].forEach((c, i) => c.style.setProperty('--i', i));
+      }, calm() ? 0 : 260);
+    });
+    tilt();
+    if (!wl.hidden) deal();
+  }
+  function deal() {
+    if (!deckEl || calm()) return;
+    deckEl.classList.remove('is-dealt');
+    void deckEl.offsetWidth;
+    deckEl.classList.add('is-dealt');
+  }
+  function tilt() {
+    if (tiltOn || calm() || !deckEl) return;
+    tiltOn = true;
+    const box = $('.w-deck-tilt', deckEl);
+    let tx = 0, ty = 0, x = 0, y = 0, raf = 0;
+    const loop = () => {
+      x += (tx - x) * 0.08; y += (ty - y) * 0.08;
+      box.style.setProperty('--rx', `${(-y * 10).toFixed(2)}deg`);
+      box.style.setProperty('--ry', `${(x * 14).toFixed(2)}deg`);
+      raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.002 ? requestAnimationFrame(loop) : 0;
+    };
+    const aim = (nx, ny) => { tx = Math.max(-1, Math.min(1, nx)); ty = Math.max(-1, Math.min(1, ny)); if (!raf) raf = requestAnimationFrame(loop); };
+    const live = () => deckEl.isConnected && !$('#welcome').hidden;
+    doc.addEventListener('pointermove', (e) => { if (!live() || e.pointerType === 'touch') return; aim((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); }, { passive: true });
+    deckEl.addEventListener('pointerleave', () => aim(0, 0));
+    addEventListener('deviceorientation', (e) => { if (!live() || e.gamma == null) return; aim(e.gamma / 30, (e.beta - 45) / 30); }, { passive: true });
   }
 
   /* ---------- the dashboard and the course pages: a stage beside the headline ---------- */
@@ -194,6 +278,7 @@
   };
   let homeSettled = false;
   function pages() {
+    return; // 1.0.3.5: the app's own headings stay as they are
     const main = $('#main');
     if (!main) return;
     const hero = $('.hero', main);
@@ -228,6 +313,7 @@
   /* ---------- empty screens: a 3D object instead of a drawn icon ---------- */
   const STILL = { review: 'die', results: 'die', notebook: 'notebook', progress: 'stopwatch' };
   function spots() {
+    return; // 1.0.3.5: empty screens keep the app's own drawing
     doc.querySelectorAll('#main .tq-empty-art:not(.w-still)').forEach((art) => {
       art.classList.add('w-still');
       const img = doc.createElement('img');
@@ -249,8 +335,7 @@
      the results open with the band die tumbling in to land on the score while the number counts up. */
   const SKILL_OBJ = [[/listening/i, 'headphones'], [/reading/i, 'book'], [/writing/i, 'pencil'], [/speaking/i, 'mic'], [/math/i, 'triangle'], [/english/i, 'book'], [/grammar|vocabulary/i, 'notebook'], [/overall|mock/i, 'stopwatch']];
   const objFor = (text) => (SKILL_OBJ.find(([re]) => re.test(text || '')) || [0, 'die'])[1];
-  const calm = () => reduced || motion.paused || doc.documentElement.classList.contains('rm');
-  let lastQuestion = '';
+    let lastQuestion = '';
   let turnTimer = 0;
   function turn(body) {
     if (calm()) return;
@@ -324,11 +409,9 @@
     stageApi().still(img.dataset.spec).then((url) => { if (url && img.isConnected) { img.src = url; img.classList.add('is-drawn'); } });
   }
   function inTest() {
+    paintTest();
     const body = $('#modalBody');
     if (!body || !$('#practice[open]')) { lastQuestion = ''; return; }
-    startCard(body);
-    floater(body);
-    scoreDie(body);
     const q = /Question\s+(\d+)\s+of\s+(\d+)/.exec(($('.qhead', body) || {}).textContent || '');
     const key = q ? (($('#dialogTitle') || {}).textContent || '') + '#' + q[1] : '';
     if (key && key !== lastQuestion) { if (lastQuestion) turn(body); lastQuestion = key; }
@@ -400,11 +483,10 @@
     trackExam();
     header();
     welcome();
-    pages();
-    spots();
+    paint($('#main'));
     sentenceCase(doc.body);
     const main = $('#main');
-    if (main) new MutationObserver(() => { header(); pages(); spots(); sentenceCase(main); placeStage(); }).observe(main, { childList: true });
+    if (main) new MutationObserver(() => { header(); paint(main); sentenceCase(main); }).observe(main, { childList: true });
     const dlg = $('#practice');
     if (dlg) new MutationObserver(() => { if (stageApi()) stageApi().sync(); inTestSoon(); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     const mb = $('#modalBody');

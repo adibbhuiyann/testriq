@@ -81,7 +81,7 @@ tasks.register('copyWebAssets', Copy) {
     from(webRoot) {
         include 'index.html', 'bank.js', 'config.js', 'manifest.json', 'icon.svg', 'logo.svg', 'privacy.html'
         // the look: stylesheet, script, 3D stage and icon (web/README.md)
-        include 'web/web.css', 'web/web.js', 'web/stage.js', 'web/icon-96.png'
+        include 'web/web.css', 'web/web.js', 'web/icon-96.png', 'web/sajid.jpg', 'web/zara.jpg', 'web/fonts/*.woff2', 'web/fonts/OFL.txt'
     }
     into file('src/main/assets/www')
 }

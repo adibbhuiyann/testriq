@@ -792,7 +792,8 @@ header .iconbtn .ic{width:20px;height:20px}
 /* examiners */
 .live-av.has-av,.examiner-initials.has-av,.coach .brandmark.has-av{background:none!important;padding:0;overflow:hidden;border-radius:50%;color:transparent}
 .has-av .av{width:100%;height:100%;display:block;border-radius:50%}
-html[data-theme=dark] .has-av .av-mono{box-shadow:0 0 0 1px #ffffff2e}
+html[data-theme=dark] .has-av .av{box-shadow:0 0 0 1px #ffffff2e}
+.has-av img.av{object-fit:cover;background:#e9dcc8}
 .examiner-initials.has-av{width:44px;height:44px;flex:none}
 .live-lobby .live-av.big{width:112px;height:112px;box-shadow:0 18px 40px -18px #1b2a5a99}
 
@@ -1207,9 +1208,8 @@ dialog#practice[open]{animation:dlgIn .22s var(--ease)}
 }
 </style>
 
-<!-- Testriq's look: the website's (testriq-app.github.io) fonts, paper, header, scrambling words and 3D stage. See web/README.md. -->
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
+<!-- Testriq's look (1.0.3.5, exam paper): web/web.css, with Source Serif 4 bundled in web/fonts. See web/README.md. -->
+<link rel="preload" href="web/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="web/web.css">
 <script src="web/web.js" defer></script>
 </head><body>
@@ -4648,6 +4648,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
     liveJudge: true,
     voiceMarking: true,
     notebook: [],
+    examDate: null,
   };
   for (const [k, v] of Object.entries(EXTRA)) {
     if (state[k] === undefined) state[k] = Array.isArray(v) ? [] : v;
@@ -4676,7 +4677,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
     root.dataset.accent = state.accent || "blue";
     root.classList.toggle("native-app", NATIVE);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = state.theme === "dark" ? "#1a1b1e" : "#ffffff";
+    if (meta) meta.content = state.theme === "dark" ? "#161513" : "#f4f1ea";
     TQNative.call("setTheme", barsDark());
     applyAccent();
     if (SP) {
@@ -4731,7 +4732,8 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
       st.setProperty("--blue", state.accentCustom);
       st.setProperty("--acc1", state.accentCustom);
       st.setProperty("--acc2", `hsl(${(h + 32) % 360} ${Math.min(90, sa + 5)}% ${Math.min(65, l + 6)}%)`);
-    } else ["--blue", "--acc1", "--acc2"].forEach((k) => st.removeProperty(k));
+      st.setProperty("--w-accent", state.accentCustom);
+    } else ["--blue", "--acc1", "--acc2", "--w-accent"].forEach((k) => st.removeProperty(k));
   }
   if (mq && mq.addEventListener)
     mq.addEventListener("change", () => {
@@ -5379,7 +5381,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
       [...(remote.weekly || []), ...(state.weekly || [])].forEach((w) => w && wk.set(w.week + "|" + w.start, w));
       state.weekly = [...wk.values()].sort((a, b) => String(b.start).localeCompare(String(a.start)));
       if (remote.goalPlan && (!state.goalPlan || (remote.goalPlan.week || 0) >= (state.goalPlan.week || 0))) state.goalPlan = remote.goalPlan;
-      for (const k of ["name", "nickname", "photo", "examinerId", "goal"])
+      for (const k of ["name", "nickname", "photo", "examinerId", "goal", "examDate"])
         if (remote[k] && (!state[k] || state[k] === defaults[k])) state[k] = remote[k];
       baseSave();
     },
@@ -6139,6 +6141,253 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     const html = baseHome();
     const at = html.indexOf('<div class="grid stats">');
     const card = goalCard(true);
+    return at >= 0 ? html.slice(0, at) + card + html.slice(at) : card + html;
+  };
+
+  /* ============================================================ EXAM DATE: days left, today's routine and the road to test day
+     The learner picks an exam and a date. From then on Home shows the days left, a short list of
+     today's tasks (ticked off by themselves when a matching test is finished) and a road map of five
+     stretches: find your level, build skills, practise under time, full mock tests, final week.
+     The stretches are sized from the days between setting the date and the test. */
+  const XD_EXAMS = [
+    { name: "IELTS Academic", exam: "IELTS", key: "ielts" },
+    { name: "IELTS General Training", exam: "IELTS", key: "ielts" },
+    { name: "Digital SAT", exam: "SAT", key: "sat" },
+    { name: "PTE Academic", exam: "PTE", key: "pte" },
+  ];
+  const XD_SETS = {
+    IELTS: { X: { skill: "Overall", label: "Full mock test", sub: "All four skills in one sitting", ids: ["ielts-mock-"] } },
+    SAT: {
+      M: { skill: "Math", label: "Math set", sub: "SAT Math", ids: ["sat-math-"] },
+      E: { skill: "English", label: "Reading and Writing set", sub: "SAT Reading and Writing", ids: ["sat-rw-", "sat-english-"] },
+      X: { skill: "Overall", label: "Full practice test", sub: "Reading and Writing, then Math", ids: ["sat-practice-"] },
+    },
+    PTE: {
+      S: { skill: "Speaking", label: "Speaking set", sub: "Read aloud, repeat sentence and more", ids: ["pte-speaking-"] },
+      R: { skill: "Reading", label: "Reading set", sub: "PTE Reading", ids: ["pte-reading-"] },
+      L: { skill: "Listening", label: "Listening set", sub: "PTE Listening", ids: ["pte-listening-"] },
+      W: { skill: "Writing", label: "Writing task", sub: "Summary or essay", ids: ["pte-essay-", "pte-writing-"] },
+      X: { skill: "Overall", label: "Mock test", sub: "All four skills", ids: ["pte-overall-"] },
+    },
+  };
+  const XD_DAYS = { SAT: [["M", "E"], ["E", "M"], ["M", "E"], ["E", "M", "E"]], PTE: [["S", "R"], ["L", "W"], ["S", "L"], ["R", "W"], ["S", "R", "L"]] };
+  const XD_SKILLS = { IELTS: ["Listening", "Reading", "Writing", "Speaking"], SAT: ["English", "Math"], PTE: ["Speaking", "Writing", "Reading", "Listening"] };
+  const XD_SKILL_NAME = { English: "Reading and Writing" };
+  const XD_TEXT = {
+    level: {
+      IELTS: "Do one test in each skill and don't worry about the score yet. It shows you where the easiest marks are.",
+      SAT: "Do one Math set and one Reading and Writing set. Note which question types cost you the most time.",
+      PTE: "Try each part once: speaking, writing, reading and listening. Speaking and listening carry the most marks.",
+    },
+    build: {
+      IELTS: "Start with your weakest skill. Learn how each question type works, then practise it in short sets. Write down new words and every mistake you make twice.",
+      SAT: "Go topic by topic: algebra and advanced math first, then words in context and transitions. Redo every question you got wrong a day later.",
+      PTE: "Practise one task type at a time. In speaking, keep a steady pace and don't stop to correct yourself.",
+    },
+    timed: {
+      IELTS: "Use the timer every time from now on: full sections at real length, Task 2 essays in 40 minutes.",
+      SAT: "Work to time: about 71 seconds a question in Reading and Writing, about 95 in Math.",
+      PTE: "Practise with the clock on. In speaking, start within three seconds or the microphone closes.",
+    },
+    mock: {
+      IELTS: "A full mock test every few days, in one sitting. Spend as long on the mistakes as on the test.",
+      SAT: "A full practice test every few days. Check each wrong answer and write down why you missed it.",
+      PTE: "A mock test every few days, then go back to the task types where you lost marks.",
+    },
+    final: {
+      IELTS: "Keep it light: short sets to stay sharp, nothing new. Check your ID, the test centre and your start time. Rest the day before.",
+      SAT: "Short sets only. Charge your device, install Bluebook and check your admission ticket. Rest the day before.",
+      PTE: "Short sets only. Check your ID and the test centre address. Rest the day before.",
+    },
+  };
+  const XD_TITLE = { level: "Find your level", build: "Build your skills", timed: "Practise under time", mock: "Full mock tests", final: "Final week" };
+  const xdInfo = (x) => XD_EXAMS.find((e) => e.name === x.exam) || XD_EXAMS[0];
+  const xdFmt = (k, o = { weekday: "short", day: "numeric", month: "short" }) => parseDay(k).toLocaleDateString(undefined, o);
+  TQ.xdEditing = false;
+
+  function xdPhases(x) {
+    const T = Math.max(1, diffDays(x.set, x.date));
+    if (T <= 3) return [{ id: "final", i0: 0, from: x.set, to: addDays(x.date, -1) }];
+    const fin = T >= 28 ? 7 : T >= 10 ? 3 : 1;
+    const lvl = T >= 28 ? 7 : T >= 10 ? 3 : 1;
+    const mid = T - fin - lvl;
+    const build = Math.round(mid * (T >= 28 ? 0.45 : 0.3));
+    const timed = Math.round(mid * 0.3);
+    const mock = mid - build - timed;
+    const out = [];
+    let d = 0;
+    for (const [id, len] of [["level", lvl], ["build", build], ["timed", timed], ["mock", mock], ["final", fin]]) {
+      if (len <= 0) continue;
+      out.push({ id, i0: d, from: addDays(x.set, d), to: addDays(x.set, d + len - 1) });
+      d += len;
+    }
+    return out;
+  }
+  const xdTodayResults = (exam, day = dayKey()) => state.results.filter((r) => r.exam === exam && r.date && dayKey(new Date(r.date)) === day);
+  function xdNextTest(exam, set) {
+    const list = visibleTests().filter((t) => t.exam === exam && set.ids.some((p) => t.id.startsWith(p)));
+    const fresh = list.filter((t) => !(window.tqIsDone && tqIsDone(t)));
+    return (fresh.length ? fresh : list)[0] || null;
+  }
+  function xdRoutine(x) {
+    const info = xdInfo(x);
+    const today = dayKey();
+    const left = diffDays(today, x.date);
+    const i = Math.max(0, diffDays(x.set, today));
+    const phases = xdPhases(x);
+    const ph = phases.find((p) => today >= p.from && today <= p.to) || phases[phases.length - 1];
+    const ticks = (x.ticks && x.ticks[today]) || [];
+    const tick = (id, label, sub, mins) => ({ kind: "tick", id, label, sub, mins, done: ticks.includes(id) });
+    if (left <= 1) return { ph, items: [tick("rest", "Rest", "No new tests today. An early night helps more than one more set.", 0)] };
+    let items;
+    if (info.exam === "IELTS") {
+      const plan = Goal.plan();
+      const p = plan || { target: "b65", start: x.set };
+      items = Goal.tasksFor(p, plan ? Goal.dayIndex(plan) : i).map((t) => ({ kind: "goal", key: t.key, label: t.label, sub: t.skill === "Grammar" ? "Ten-question set" : "IELTS " + t.skill, mins: t.mins, done: t.done }));
+    } else {
+      const rot = XD_DAYS[info.exam];
+      const done = xdTodayResults(info.exam);
+      const used = {};
+      items = rot[i % rot.length].map((k) => {
+        const s = XD_SETS[info.exam][k];
+        used[s.skill] = (used[s.skill] || 0) + 1;
+        const t = xdNextTest(info.exam, s);
+        return { kind: "set", key: k, label: s.label, sub: s.sub, mins: t ? Number(t.duration) || 10 : 10, done: done.filter((r) => r.skill === s.skill).length >= used[s.skill] };
+      });
+    }
+    if (ph.id === "mock" && (i - ph.i0) % 4 === 0) {
+      const s = XD_SETS[info.exam].X;
+      const t = xdNextTest(info.exam, s);
+      const done = xdTodayResults(info.exam).some((r) => r.skill === "Overall");
+      items = [{ kind: "set", key: "X", label: s.label, sub: s.sub, mins: t ? Number(t.duration) || 60 : 60, done }];
+    } else if (ph.id === "build") {
+      items.push(tick("words", "Ten new words", "From your mistakes or today's reading. Say each one in a sentence.", 10));
+    } else if (ph.id === "final") {
+      items = items.slice(0, 1);
+      items.push(tick("papers", info.exam === "SAT" ? "Check your device and ticket" : "Check your ID and test centre", info.exam === "SAT" ? "Bluebook installed, device charged, admission ticket printed." : "Name exactly as on your booking, address and start time.", 5));
+    }
+    return { ph, items };
+  }
+
+  function xdForm(x) {
+    const ex = (x && x.exam) || (state.goalPlan ? "IELTS Academic" : "IELTS Academic");
+    const min = addDays(dayKey(), 1);
+    return `<section class="panel xd xd-form" id="xdCard">
+<h2>How many days until your test?</h2>
+<p>Choose the exam and the date, and the study plan counts the days for you.</p>
+<div class="xd-fields"><label class="field">Exam<select id="xdExam">${XD_EXAMS.map((e) => `<option${e.name === ex ? " selected" : ""}>${e.name}</option>`).join("")}</select></label>
+<label class="field">Test date<input type="date" id="xdDate" min="${min}" value="${x && x.date ? x.date : ""}" required></label></div>
+<div class="xd-actions"><button class="btn primary" data-xd="go">Count down</button>${x ? `<button class="btn ghost" data-xd="cancel">Cancel</button>` : ""}</div>
+</section>`;
+  }
+
+  function xdCard() {
+    const x = state.examDate;
+    if (!x || !x.date || TQ.xdEditing) return xdForm(x);
+    const info = xdInfo(x);
+    const today = dayKey();
+    const left = diffDays(today, x.date);
+    const when = xdFmt(x.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    if (left < 0)
+      return `<section class="xd xd-past" id="xdCard" data-exam="${info.key}"><div class="xd-top"><div><small>${esc(x.exam)}</small><h2>Your test was on ${when}.</h2><p>How did it go? Set the date of your next test and the plan starts again.</p></div></div><div class="xd-actions"><button class="btn primary" data-xd="edit">Set a new date</button><button class="btn ghost" data-xd="clear">Remove</button></div></section>`;
+    if (left === 0)
+      return `<section class="xd xd-day" id="xdCard" data-exam="${info.key}"><div class="xd-top"><div class="xd-count"><b>Today</b></div><div><small>${esc(x.exam)}</small><h2>It's test day. Good luck.</h2><p>Eat something, get there early and take your ID. Read every question to the end before you answer.</p></div></div><div class="xd-actions"><button class="btn ghost" data-xd="edit">Set the next date</button></div></section>`;
+    const T = Math.max(1, diffDays(x.set, x.date));
+    const gone = Math.min(T, Math.max(0, diffDays(x.set, today)));
+    const r = xdRoutine(x);
+    const doneN = r.items.filter((t) => t.done).length;
+    const mins = r.items.filter((t) => !t.done).reduce((n, t) => n + (t.mins || 0), 0);
+    const items = r.items
+      .map((t) => {
+        const ic = t.kind === "tick" ? `<button class="xd-tick${t.done ? " on" : ""}" data-xd-tick="${t.id}" aria-pressed="${t.done}" aria-label="${t.done ? "Done: " : "Mark as done: "}${esc(t.label)}">${t.done ? ICON.check : ""}</button>` : `<span class="xd-tick${t.done ? " on" : ""}" aria-hidden="true">${t.done ? ICON.check : ""}</span>`;
+        const act = t.done
+          ? `<span class="xd-done">Done</span>`
+          : t.kind === "goal"
+            ? `<button class="btn primary small" data-goal-task="${t.key}">Start</button>`
+            : t.kind === "set"
+              ? `<button class="btn primary small" data-xd-start="${t.key}">Start</button>`
+              : t.mins ? `<span class="xd-min">${t.mins} min</span>` : "";
+        return `<li class="${t.done ? "done" : ""}">${ic}<span class="xd-txt"><b>${esc(t.label)}</b><small>${esc(t.sub)}${t.kind !== "tick" && t.mins ? ` · about ${t.mins} min` : ""}</small></span>${act}</li>`;
+      })
+      .join("");
+    const sinceSet = state.results.filter((q) => q.exam === info.exam && q.date && dayKey(new Date(q.date)) >= x.set);
+    const phases = xdPhases(x)
+      .map((p, n) => {
+        const now = today >= p.from && today <= p.to;
+        const past = today > p.to;
+        const range = p.from === p.to ? xdFmt(p.from) : `${xdFmt(p.from, { day: "numeric", month: "short" })} to ${xdFmt(p.to, { day: "numeric", month: "short" })}`;
+        const checks =
+          p.id === "level"
+            ? `<ul class="xd-checks">${XD_SKILLS[info.exam].map((s) => { const ok = sinceSet.some((q) => q.skill === s); return `<li class="${ok ? "on" : ""}">${ok ? ICON.check : ""}${XD_SKILL_NAME[s] || s}</li>`; }).join("")}</ul>`
+            : "";
+        return `<li class="xd-ph ${now ? "now" : past ? "past" : ""}"><details${now ? " open" : ""}><summary><span class="xd-n">${past ? ICON.check : n + 1}</span><span><b>${XD_TITLE[p.id]}</b><small>${range}${now ? " · now" : ""}</small></span></summary><p>${XD_TEXT[p.id][info.exam]}</p>${checks}</details></li>`;
+      })
+      .join("");
+    return `<section class="xd" id="xdCard" data-exam="${info.key}">
+<div class="xd-top"><div class="xd-count"><b>${left}</b><small>day${left === 1 ? "" : "s"}</small></div><div><small>${esc(x.exam)}</small><h2>${left === 1 ? "Your test is tomorrow." : `until your test on ${xdFmt(x.date, { weekday: "short", day: "numeric", month: "short" })}`}</h2><div class="xd-bar" role="img" aria-label="${gone} of ${T} days gone"><i style="width:${Math.round((gone / T) * 100)}%"></i></div></div><button class="xd-edit" data-xd="edit" aria-label="Change the exam or the date">Change</button></div>
+<div class="xd-body"><div class="xd-head"><h3>Today</h3><small>${doneN === r.items.length ? "All done. See you tomorrow." : `${doneN} of ${r.items.length} done${mins ? ` · about ${mins} min left` : ""}`}</small></div>
+<p class="xd-focus"><b>${XD_TITLE[r.ph.id]}.</b> ${XD_TEXT[r.ph.id][info.exam].split(". ")[0].replace(/\.$/, "")}.</p>
+<ul class="xd-list">${items}</ul>
+<h3 class="xd-maph">Road map to ${xdFmt(x.date, { day: "numeric", month: "long" })}</h3><ol class="xd-map">${phases}</ol></div>
+</section>`;
+  }
+  TQ.xdCard = xdCard;
+  const xdRefresh = () => {
+    const el = $("#xdCard");
+    if (el) el.outerHTML = xdCard();
+    else render();
+  };
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-xd],[data-xd-tick],[data-xd-start]");
+    if (!b || !b.closest("#xdCard")) return;
+    const x = state.examDate;
+    if (b.dataset.xd === "go") {
+      const exam = ($("#xdExam") || {}).value || XD_EXAMS[0].name;
+      const date = ($("#xdDate") || {}).value || "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return notify("Choose your test date first.");
+      const left = diffDays(dayKey(), date);
+      if (left < 1) return notify("Pick a date from tomorrow onwards.");
+      if (left > 730) return notify("That date is more than two years away. Check the year.");
+      const keep = x && x.exam === exam && x.set && diffDays(x.set, date) > 0;
+      state.examDate = { exam, date, set: keep ? x.set : dayKey(), ticks: keep ? x.ticks || {} : {} };
+      TQ.xdEditing = false;
+      save();
+      xdRefresh();
+      TQNative.haptic("success");
+      notify(`${left} day${left === 1 ? "" : "s"} to go. Your plan is ready.`);
+      return;
+    }
+    if (b.dataset.xd === "edit") { TQ.xdEditing = true; return xdRefresh(); }
+    if (b.dataset.xd === "cancel") { TQ.xdEditing = false; return xdRefresh(); }
+    if (b.dataset.xd === "clear") { state.examDate = null; TQ.xdEditing = false; save(); return xdRefresh(); }
+    if (b.dataset.xdTick && x) {
+      const k = dayKey();
+      const ticks = { ...(x.ticks || {}) };
+      // keep the last two weeks of ticks only
+      for (const d of Object.keys(ticks)) if (diffDays(d, k) > 14) delete ticks[d];
+      const list = new Set(ticks[k] || []);
+      list.has(b.dataset.xdTick) ? list.delete(b.dataset.xdTick) : list.add(b.dataset.xdTick);
+      ticks[k] = [...list];
+      state.examDate = { ...x, ticks };
+      save();
+      TQNative.haptic("tap");
+      return xdRefresh();
+    }
+    if (b.dataset.xdStart && x) {
+      const info = xdInfo(x);
+      const s = XD_SETS[info.exam][b.dataset.xdStart];
+      const t = s && xdNextTest(info.exam, s);
+      if (!t) return notify("No practice test is available for this task.");
+      TQNative.haptic("tap");
+      start(t.id);
+    }
+  });
+  const baseHomeXD = window.home;
+  window.home = function () {
+    const html = baseHomeXD();
+    const card = xdCard();
+    const at = ['<div class="panel continue"', '<section class="goal-card', '<div class="grid stats">'].map((k) => html.indexOf(k)).filter((n) => n >= 0).sort((a, b) => a - b)[0] ?? -1;
     return at >= 0 ? html.slice(0, at) + card + html.slice(at) : card + html;
   };
 
@@ -7374,12 +7623,11 @@ window.TQ_FULLEXAM=[{"listening":[{"label":"Part 1","intro":"You will hear a man
   TQ.icon = icon;
 
   /* ---------------------------------------------------------------- examiner portraits */
-  // Plain monogram portraits, like a staff badge: initials in the display serif on a solid colour.
-  const mono = (initials, bg, ink) =>
-    `<svg class="av av-mono" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><circle cx="48" cy="48" r="48" fill="${bg}"/><circle cx="48" cy="48" r="42.5" fill="none" stroke="${ink}" stroke-opacity=".26" stroke-width="1.2"/><text x="48" y="50" text-anchor="middle" dominant-baseline="central" font-family="Gloock, Georgia, 'Times New Roman', serif" font-size="36" letter-spacing="1.5" fill="${ink}">${initials}</text></svg>`;
+  // Drawn head-and-shoulders portraits (web/sajid.jpg, web/zara.jpg). Zara keeps the old id "jishad" so saved settings still work.
+  const portrait = (file, name) => `<img class="av av-photo" src="web/${file}" alt="" width="240" height="240" decoding="async" draggable="false" data-name="${name}">`;
   const AVATAR = {
-    sajid: mono("SS", "#24364f", "#f2ece1"),
-    jishad: mono("ZA", "#7b3a4d", "#f6ede6"),
+    sajid: portrait("sajid.jpg", "Sajid Shahriar"),
+    jishad: portrait("zara.jpg", "Zara Ahmed"),
   };
   const avatarFor = (id) => AVATAR[id === "jishad" ? "jishad" : "sajid"];
   TQ.avatarFor = avatarFor;
@@ -7426,7 +7674,7 @@ window.TQ_FULLEXAM=[{"listening":[{"label":"Part 1","intro":"You will hear a man
       if (map[t]) el.innerHTML = icon(map[t]);
       el.dataset.ic = "1";
     });
-    // examiners: monogram portraits instead of plain initials
+    // examiners: their portraits instead of plain initials
     root.querySelectorAll?.(".live-av:not([data-av]),.examiner-initials:not([data-av]),.coach .brandmark:not([data-av])").forEach((el) => {
       const t = el.textContent.trim();
       const ex = (typeof examiners !== "undefined" ? examiners : []).find((e) => e.initials === t);

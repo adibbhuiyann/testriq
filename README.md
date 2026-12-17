@@ -31,10 +31,13 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 
 ## Version 1.0.3.5
 
-- **Plainer look and wording.** The text was rewritten in plain sentences, and decoration that made screens look template-made (the sparkle icon, tinted icon badges, a three-point list on the welcome screen) was taken out.
-- **New examiner portraits.** Sajid Shahriar and Zara Ahmed now have plain monogram portraits (SS and ZA) instead of cartoon drawings.
+- **Your exam date, and a plan to get there.** Home asks how many days until your test: pick IELTS Academic, IELTS General Training, Digital SAT or PTE Academic and the date. It then shows the days left, today's tasks (each one ticks itself off when you finish a matching test, and you can tick the others by hand) and a road map in five stretches: find your level, build your skills, practise under time, full mock tests and the final week, each with its own dates. Your IELTS band target, if you set one, decides the daily tasks.
+- **A new look with colour.** Each exam has one colour everywhere it appears (IELTS red, SAT blue, PTE green) and each skill has its own colour on its tile, its progress bars and inside its tests. Headings use the Source Serif 4 typeface, which ships with the app so it works offline. The 3D objects and scrambling headlines are gone.
+- **New sign-in screen.** Three exam cards are fanned out in 3D above the form. They deal in when the screen opens, lean as you tilt the phone, and a tap brings the next card to the front. They stay still if your phone is set to reduce motion.
+- **New examiner portraits.** Sajid Shahriar and Zara Ahmed now have drawn head-and-shoulders portraits.
 - **Sajid sounds younger.** On the phone voice he now speaks a touch higher and quicker, like a man in his mid-twenties, and an Indian English male voice is picked first when the phone has one. Zara Ahmed keeps a female voice.
 - **AI examiner fixes.** The server now asks Google which Gemini models the key can use, so a retired model can't stop marking. When something is wrong, Settings › AI examiner shows the reason under the status: a refused key, the free daily allowance used up, or no connection. Opening the server address with `?check=1` in a browser runs the same test.
+- Plainer wording throughout.
 
 ## Version 1.0.3.3
 
