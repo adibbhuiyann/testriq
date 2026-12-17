@@ -1,4 +1,50 @@
 // ===== Testriq worker · PART 5 of 7 — paste this right after part 4 =====
+/* ---------------------------------------------------------------- weekly estimate */
+async function weekly(b, env) {
+  const s = b.summary || {};
+  const prompt = `You are a senior IELTS examiner and coach. A learner has finished one week of daily practice in the Testriq app. Estimate their CURRENT IELTS Academic band for each skill and overall, from the evidence below.
+
+Rules:
+- Be realistic and strict; do not inflate. Base each skill only on its evidence. Small samples (1–2 short tests) must be treated cautiously: move towards the middle of the evidence, mark confidence "low".
+- Listening/Reading: the app gives raw accuracy and the official raw-score conversion; short practice sets are easier than a full paper, so a skill band can be up to 0.5 below the converted value when samples are small.
+- Writing/Speaking: use the examiner band scores given (AI or on-device estimates).
+- A skill with no evidence gets band null.
+- Consider consistency and trend (improving or declining) across the week.
+
+Target band: ${str(b.target, 20) || 'not set'}. Days the daily goal was completed: ${Number(b.daysCompleted) || 0} of 7.
+
+EVIDENCE:
+${JSON.stringify(s).slice(0, 12000)}
+
+Return ONLY this JSON:
+{"skills":{"listening":band or null,"reading":band or null,"writing":band or null,"speaking":band or null} (half bands allowed),
+"confidence":"low"|"medium"|"high",
+"summary":"3-4 sentences: where they stand, the gap to the target, the single most important priority",
+"skillNotes":{"listening":"1-2 sentences","reading":"...","writing":"...","speaking":"..."},
+"strengths":["..."] (2-3),"priorities":["..."] (2-4, concrete),
+"nextWeek":[{"day":"Monday","task":"..."}] (7 entries, realistic for the target)}`;
+  const { data, model } = await gemini(env, [{ text: prompt }], { temperature: 0.2, maxTokens: 5000 });
+  const skills = {};
+  for (const k of ['listening', 'reading', 'writing', 'speaking']) skills[k] = data.skills?.[k] == null ? null : band(data.skills[k]);
+  const have = Object.values(skills).filter((v) => v != null);
+  return {
+    weekly: {
+      source: 'ai',
+      model,
+      skills,
+      overall: have.length ? ieltsRound(have.reduce((a, c) => a + c, 0) / have.length) : null,
+      complete: have.length === 4,
+      confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : 'low',
+      summary: str(data.summary, 1200),
+      skillNotes: Object.fromEntries(['listening', 'reading', 'writing', 'speaking'].map((k) => [k, str(data.skillNotes?.[k], 400)])),
+      strengths: arr(data.strengths, 4).map((x) => str(x, 300)).filter(Boolean),
+      priorities: arr(data.priorities, 5).map((x) => str(x, 300)).filter(Boolean),
+      nextWeek: arr(data.nextWeek, 7).map((d) => ({ day: str(d?.day, 30), task: str(d?.task, 300) })).filter((d) => d.day && d.task),
+      created: new Date().toISOString(),
+    },
+  };
+}
+
 /* ---------------------------------------------------------------- cloud accounts (Cloudflare D1)
    Accounts and progress are stored in a D1 database bound to this Worker as DB, so a learner
    who deletes the app, changes phone or reinstalls can log in and get everything back.

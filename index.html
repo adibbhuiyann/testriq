@@ -591,6 +591,8 @@ dialog#practice[open]::backdrop{animation:fadeIn .3s ease}
 .swatch.custom input{position:absolute;inset:-6px;opacity:0;width:calc(100% + 12px);height:calc(100% + 12px);cursor:pointer;border:0;padding:0}
 .swatch{width:28px;height:28px;border-radius:50%;border:3px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--line);cursor:pointer}
 .swatch.on{box-shadow:0 0 0 2px var(--c)}
+.s-why{margin:-2px 0 12px;padding:10px 12px;border-left:3px solid var(--bad);background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:0 8px 8px 0;font-size:.82rem;line-height:1.45;color:var(--ink)}
+.s-why[hidden]{display:none}
 .s-adv{padding:6px 0 10px;border-top:1px solid var(--line);font-size:.8rem}
 .s-adv summary{cursor:pointer;color:var(--muted);padding:8px 0}
 .s-credit{font-size:.72rem;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin:0}
@@ -4515,7 +4517,7 @@ function progress(){const rows=state.results.filter(r=>r.mode==='quiz'||r.mode==
  `<div class="panel"><h3>Accuracy by skill</h3>${['Listening','Reading','Math','English','Grammar'].map(sk=>{const rs=rows.filter(r=>r.skill===sk),n=rs.reduce((a,r)=>a+r.total,0),c=rs.reduce((a,r)=>a+r.correct,0);return `<div class="setting"><b>${sk==='English'?'Reading & Writing (SAT)':sk}</b><small>${n?Math.round(c/n*100)+'% · '+n+' questions':'Not attempted'}</small></div>`}).join('')}</div><div class="panel" style="margin-top:16px"><h3>Understanding these scores</h3><p>Accuracy and band or score estimates come from practice tests. They show your direction of travel, not an official IELTS band, SAT score or PTE score.</p></div>`}
 window.library=library;window.results=results;window.progress=progress;
 
-window.render=function(){const views={home,course:coursePage,module:modulePage,folder:folderPage,courses:()=>heading('','Courses','Each course is split into skills, each skill into parts, and each part into numbered tests.')+`<div class="grid examgrid">${courses()}</div><div class="panel" style="margin-top:18px"><h3>How courses work</h3><p>Open a course, choose a skill — for IELTS: Listening, Reading, Writing, Speaking or Mock Tests — then choose a part or a full test. A green tick marks every test, part, skill and course you finish.</p></div>`,tests:library,review:()=>window.results(),notebook:()=>window.notebookPage?notebookPage():home(),progress:()=>window.progress(),profile,settings,help:()=>heading('A few useful details','Help & about','Make yourself at home.')+`<div class="panel"><h3>Courses, parts and tests</h3><p>Open a course from the dashboard, choose a skill, then a part (for example Listening Part 1) or a full test. Each folder has at least 30 numbered tests. Finished tests get a green tick, and so do parts, skills and courses once everything inside is complete. The home button at the top right always brings you back to the dashboard.</p><h3>Real exam conditions</h3><p>IELTS Listening recordings play once only — no pause, replay or stop — with reading time before and checking time after. IELTS Reading shows the passage and all its questions, with one timer at the real pace of 90 seconds per question. Other quizzes give each question its own clock at real exam pace.</p><h3>Your examiners</h3><p>The speaking examiner runs Parts 1, 2 and 3 like the real interview and gives a band (IELTS) or score (PTE) estimate. The writing examiner marks essays instantly on this device and highlights errors.</p><h3>About the content</h3><p>All tests are original practice material written in the official formats. They are not copies of official past papers.</p><h3>About</h3><p>TESTRIQ · BY SYMETREE<br>Designed and developed by Md Sajid Shahriar Bhuiyan.</p></div>`};
+window.render=function(){const views={home,course:coursePage,module:modulePage,folder:folderPage,courses:()=>heading('','Courses','Each course is split into skills, each skill into parts, and each part into numbered tests.')+`<div class="grid examgrid">${courses()}</div><div class="panel" style="margin-top:18px"><h3>How courses work</h3><p>Open a course and pick a skill (for IELTS: Listening, Reading, Writing, Speaking or Mock Tests), then a part or a full test. Anything you finish gets a green tick.</p></div>`,tests:library,review:()=>window.results(),notebook:()=>window.notebookPage?notebookPage():home(),progress:()=>window.progress(),profile,settings,help:()=>heading('','Help & about','')+`<div class="panel"><h3>Courses, parts and tests</h3><p>Open a course from the dashboard, choose a skill, then a part (for example Listening Part 1) or a full test. Each folder has at least 30 numbered tests. Finished tests get a green tick, and so do parts, skills and courses once everything inside is complete. The home button at the top right always brings you back to the dashboard.</p><h3>Real exam conditions</h3><p>IELTS Listening recordings play once only, with no pause, replay or stop. There is reading time before and checking time after. IELTS Reading shows the passage and all its questions, with one timer at the real pace of 90 seconds per question. Other quizzes give each question its own clock at real exam pace.</p><h3>Your examiners</h3><p>The speaking examiner runs Parts 1, 2 and 3 like the real interview and gives a band (IELTS) or score (PTE) estimate. The writing examiner marks essays instantly on this device and highlights errors.</p><h3>About the content</h3><p>All tests are original practice material written in the official formats. They are not copies of official past papers.</p><h3>About</h3><p>TESTRIQ · BY SYMETREE<br>Designed and developed by Md Sajid Shahriar Bhuiyan.</p></div>`};
  $('#main').innerHTML=(views[page]||home)()+`<footer>TESTRIQ · A SYMETREE learning product<br>Designed and developed by Md Sajid Shahriar Bhuiyan<br>© 2026 SYMETREE. All rights reserved.</footer>`;
  const nav=['course','module','folder'].includes(page)?'courses':page;
  $('#desktopNav').innerHTML=navItems.map(n=>`<button class="navbtn ${nav===n[0]?'active':''}" data-nav="${n[0]}" ${nav===n[0]?'aria-current="page"':''}><span aria-hidden="true">${n[1]}</span>${n[2]}</button>`).join('');
@@ -4612,6 +4614,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
     target: I('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>'),
     voice: I('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'),
     spark: I('<path d="M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 20.5l-2.2-6.3L3.5 12l6.3-2.7z"/>'),
+    mark: I('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M8.5 12.5l2.3 2.3 4.7-4.8"/>'),
     palette: I('<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'),
     sound: I('<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
     shield: I('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
@@ -6225,7 +6228,13 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         const midReply = !!r;
         if (midReply && attempt === 1 && Date.now() - started < ms - 20000) continue;
         if (e.name === "AbortError") throw Error("The AI examiner took too long to answer.");
-        if (e instanceof TypeError || midReply) throw Error(midReply ? "The connection dropped while the AI examiner was answering." : "No connection to the AI examiner. Check your internet.");
+        if (!midReply && e instanceof TypeError && state.aiUrl && CFG.aiUrl && state.aiUrl !== CFG.aiUrl && url === state.aiUrl) {
+          // The custom address from Settings can't be reached. Go back to the built-in one.
+          state.aiUrl = "";
+          save();
+          return callAI(body, Math.max(15000, ms - (Date.now() - started)));
+        }
+        if (e instanceof TypeError || midReply) throw Error(midReply ? "The connection dropped while the AI examiner was answering." : navigator.onLine === false ? "You're offline. Connect to the internet and try again." : "Can't reach the AI examiner. Check your internet, then tap Test again.");
         throw e;
       }
       let d = null;
@@ -6234,9 +6243,13 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       } catch {}
       if (!r.ok) {
         const msg = String((d && d.error) || "");
+        const code = (d && d.code) || "";
+        if (/^(KEY_INVALID|KEY_BLOCKED|QUOTA|NO_MODEL|SLOW)$/.test(code)) throw Object.assign(Error(msg), { code });
         throw Error(
           r.status === 503 && /GEMINI_KEY/.test(msg)
-            ? "The AI examiner isn't configured yet."
+            ? "The AI examiner has no Gemini key yet. Add GEMINI_KEY to the Worker in Cloudflare."
+            : r.status === 403
+              ? "The AI examiner refused this app (" + (msg || "error 403") + "). Update the Worker in Cloudflare."
             : r.status === 429
               ? d && d.limit && d.error ? d.error : "The AI examiner is busy. Try again in a minute."
               : r.status >= 500 && !msg
@@ -6406,7 +6419,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         extra += `<div class="panel corrections"><h3>Corrections from your answers</h3><ul class="fixlist">${a.corrections
           .map((c) => `<li><s>${esc(c.said)}</s> → <b>${esc(c.better)}</b><small>${esc(c.why)}</small></li>`)
           .join("")}</ul></div>`;
-      if (a.nextBandTips) extra += `<div class="panel next-band"><h3>${ICON.spark} To reach the next half band</h3><p>${esc(a.nextBandTips)}</p></div>`;
+      if (a.nextBandTips) extra += `<div class="panel next-band"><h3>${ICON.target} To reach the next half band</h3><p>${esc(a.nextBandTips)}</p></div>`;
       if (byDevice && a.trail?.length >= 3)
         extra += `<div class="panel lj-trail"><h3>How your band developed during the test</h3><div class="trail" role="img" aria-label="Live band after each answer">${a.trail
           .map((v, i) => `<i style="--h:${Math.max(0.06, (v - 2) / 7).toFixed(3)}" title="After answer ${i + 1}: band ${fmtBand(v)}"><b>${fmtBand(v)}</b></i>`)
@@ -6426,7 +6439,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       if (a.rewrite)
         html = html.replace(
           '<div class="report-columns"',
-          `<div class="panel next-band"><h3>${ICON.spark} A band-8 version of one passage</h3><p>${esc(a.rewrite)}</p></div><div class="report-columns"`,
+          `<div class="panel next-band"><h3>${ICON.pen} A band-8 version of one passage</h3><p>${esc(a.rewrite)}</p></div><div class="report-columns"`,
         );
     }
     return errorHTML(r) + html;
@@ -6558,13 +6571,14 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       ) +
       group(
         "AI examiner",
-        ICON.spark,
+        ICON.mark,
         row(
           "",
           "Status",
           ai ? "Marks speaking and writing on the IELTS band descriptors" : "Not connected. The app uses on-device estimates",
-          `<span class="pill ${ai ? "good" : ""}" id="aiPill">${ai ? "Connected" : "Offline"}</span>${ai ? `<button class="btn ghost small" id="aiTest">Test</button>` : ""}`,
+          `<span class="pill ${ai && state.aiCheck ? (state.aiCheck.ok ? "good" : "bad") : ""}" id="aiPill">${!ai ? "Offline" : !state.aiCheck ? "Not tested" : state.aiCheck.ok ? "Working" : "Not working"}</span>${ai ? `<button class="btn ghost small" id="aiTest">Test</button>` : ""}`,
         ) +
+          `<p class="s-why" id="aiWhy" role="status"${ai && state.aiCheck && !state.aiCheck.ok ? "" : " hidden"}>${esc((state.aiCheck && state.aiCheck.why) || "")}</p>` +
           `<details class="s-adv"><summary>Advanced: use a different AI address</summary><label class="field">Worker URL (HTTPS)<input id="aiUrl2" type="url" value="${esc(state.aiUrl || "")}" placeholder="${esc(CFG.aiUrl || "https://your-worker.workers.dev")}"></label><div class="actions"><button class="btn primary small" id="aiSave">Save</button>${state.aiUrl ? `<button class="btn ghost small" id="aiClear">Use default</button>` : ""}</div></details>`,
       ) +
       group(
@@ -6711,18 +6725,32 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     });
     on("ttsSettings", "onclick", () => SP && SP.openVoiceSettings());
     on("aiTest", "onclick", async () => {
-      const pill = $("#aiPill");
+      const pill = $("#aiPill"),
+        why = $("#aiWhy"),
+        btn = $("#aiTest");
       pill.textContent = "Testing…";
+      pill.className = "pill";
+      if (btn) btn.disabled = true;
+      let ok = false,
+        reason = "";
       try {
-        const d = await callAI({ action: "ping" }, 20000);
-        pill.textContent = d.ok ? "Working" : "Error";
-        pill.className = "pill " + (d.ok ? "good" : "bad");
-        notify(d.ok ? "The AI examiner is working." : "The AI examiner answered with an error.");
+        const d = await callAI({ action: "ping" }, 25000);
+        ok = !!d.ok;
+        if (!ok) reason = "The AI examiner answered, but not with a mark. Try again in a minute.";
       } catch (err) {
-        pill.textContent = "Not working";
-        pill.className = "pill bad";
-        notify(err.message);
+        reason = err.message || "Unknown problem.";
       }
+      state.aiCheck = { ok, why: reason, at: Date.now() };
+      save();
+      if (!pill.isConnected) return;
+      if (btn) btn.disabled = false;
+      pill.textContent = ok ? "Working" : "Not working";
+      pill.className = "pill " + (ok ? "good" : "bad");
+      if (why) {
+        why.textContent = reason;
+        why.hidden = ok;
+      }
+      if (ok) notify("The AI examiner is working.");
     });
     on("aiSave", "onclick", () => {
       const v = $("#aiUrl2").value.trim();
@@ -6732,6 +6760,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
           if (u.protocol !== "https:" || u.username || u.password) throw Error();
         }
         state.aiUrl = v;
+        state.aiCheck = null;
         save();
         render();
         notify("AI examiner address saved.");
@@ -6741,6 +6770,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     });
     on("aiClear", "onclick", () => {
       state.aiUrl = "";
+      state.aiCheck = null;
       save();
       render();
     });

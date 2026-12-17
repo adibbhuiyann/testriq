@@ -1,4 +1,101 @@
 // ===== Testriq worker · PART 3 of 7 — paste this right after part 2 =====
+/* ---------------------------------------------------------------- follow-up */
+async function followup(b, env) {
+  const examiner = EXAMINERS[b.examinerId] || EXAMINERS.sajid;
+  const turns = sanitizeTurns(b.messages);
+  const part = str(b.part, 80) || 'Part 1';
+  const lastAnswer = [...turns].reverse().find((t) => t.role === 'Candidate')?.text || '';
+  const asked = turns.filter((t) => t.role === 'Examiner').map((t) => t.text);
+  const isP3 = /part 3|discussion/i.test(part);
+  const isP2 = /part 2|rounding/i.test(part);
+  const memory = arr(b.memory, 20).map((m) => str(m, 160)).filter(Boolean);
+  const role = b.role === 'student' ? 'a student' : b.role === 'worker' ? 'working (not a student)' : 'unknown';
+  const prompt = `You are ${examiner}, a real, experienced IELTS Speaking examiner conducting a live test. Stay in role.
+Current section: ${part}. The scripted question was: "${str(b.question, 400)}".
+Candidate's name or nickname: ${str(b.nickname, 40) || 'unknown'}. Work or study: ${role}.
+What you remember about the candidate from earlier in this test:
+${memory.length ? memory.map((m) => `- ${m}`).join('\n') : '- nothing yet'}
+
+Conversation so far (most recent last):
+${turns.map((t) => `${t.role}: ${t.text}`).join('\n')}
+
+Write the ONE next follow-up question to ask about the candidate's LAST answer ("${lastAnswer.slice(0, 600)}").
+How a real examiner does this:
+${
+  isP3
+    ? `- Part 3 is an abstract discussion. Push the candidate's reasoning: challenge their view, play devil's advocate, ask "why", ask them to compare, speculate or evaluate.
+- About half the time, politely CONTRADICT what they said: "But some people would argue the opposite — that ... What would you say to them?" / "Isn't it also true that ...?"`
+    : isP2
+      ? `- This is the rounding-off question after the long turn: one brief, simple question connected with their talk.`
+      : `- Part 1 is a friendly interview about familiar topics. Go gradually deeper than the scripted question.
+- Pick up a specific detail they mentioned (a place, a person, a preference) and ask about it.
+- Sometimes (about 1 in 3) gently CHALLENGE or contradict their answer to test flexibility: "You said you prefer X — but many people find Y better. Why do you disagree?" / "Really? I'd have thought ... Why is that?"`
+}
+- You REMEMBER everything said in this test. When it fits naturally (about 1 time in 3), link your question to something they said EARLIER: "Earlier you mentioned that you ... — ..." Never invent things they did not say.
+- If the LAST answer contradicts something they said earlier, politely point it out and ask them to explain: "A moment ago you said ..., but now you say ... — which is it?"
+- If the LAST answer did not actually answer the question (for example, they did not choose between the two options, or went off topic), politely bring them back to the question.
+- If the answer was very short or vague, ask them to explain why or to give an example.
+- If they said they don't know, offer an easier angle.
+- Keep work/study questions consistent with what they do (do not ask a student about their job).
+- Never repeat or rephrase a question already asked: ${JSON.stringify(asked.slice(-8))}
+- Never give feedback, praise, corrections or band scores. No greetings.
+- Sound like a real person talking, not a textbook: natural spoken British English with contractions (you've, what's, I'd, don't), everyday words and a relaxed rhythm. Vary how you start questions (And…, So…, What about…, Why do you think…, How come…). At most 30 words.
+- First, a very short neutral spoken acknowledgement of what they said (1–4 words, e.g. "Right.", "I see.", "Okay.", "Mm, interesting.", "Fair enough."). Never praise or judge ("great answer" is forbidden). Vary it; don't reuse: ${JSON.stringify(arr(b.recentAcks, 6).map((x) => str(x, 30)))}
+Return JSON: {"ack":"...","question":"...","kind":"challenge"|"probe"|"extend"|"recall"|"clarify"}`;
+  const { data, model } = await gemini(env, [{ text: prompt }], { fast: true, temperature: 0.85, maxTokens: 300, timeout: 12000 });
+  const q = str(data.question, 300).replace(/^["“]|["”]$/g, '');
+  if (!q || q.split(/\s+/).length < 3) throw Object.assign(new Error('empty question'), { status: 502 });
+  let ack = str(data.ack, 40).replace(/^["“]|["”]$/g, '');
+  if (ack.split(/\s+/).length > 5 || /\b(great|excellent|good answer|well done|perfect|brilliant|wonderful)\b/i.test(ack)) ack = '';
+  if (ack && !/[.!?]$/.test(ack)) ack += '.';
+  return { question: q, ack, kind: ['challenge', 'probe', 'extend', 'recall', 'clarify'].includes(data.kind) ? data.kind : 'probe', model };
+}
+
+/* ---------------------------------------------------------------- speaking: shape the answer */
+function shapeSpeaking(data, { typed, exam = 'IELTS', source }) {
+  const keys = ['fluency', 'vocabulary', 'grammar', 'pronunciation'];
+  const crit = keys.map((key) => {
+    const c = arr(data.criteria, 8).find((x) => x && x.key === key) || {};
+    let score = wholeBand(c.score);
+    if (key === 'pronunciation' && typed) score = null;
+    return {
+      key,
+      score,
+      observation: str(c.observation, 900) || 'No observation was returned.',
+      practice: str(c.practice, 500) || 'Keep practising this skill with new questions.',
+    };
+  });
+  const scored = crit.map((c) => c.score).filter((s) => s != null);
+  const overall = scored.length ? ieltsRound(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+  const sufficient = data.sufficientEvidence !== false;
+  return {
+    version: 3,
+    source,
+    exam,
+    scale: 9,
+    audioAssessed: source === 'audio-ai',
+    sufficientEvidence: sufficient,
+    confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : sufficient ? 'medium' : 'low',
+    overall,
+    summary: str(data.summary, 900) || 'Your speaking has been assessed against the four IELTS criteria.',
+    criteria: crit,
+    strengths: arr(data.strengths, 5).map((s) => str(s, 300)).filter(Boolean),
+    improvements: arr(data.improvements, 5)
+      .map((i) => ({ issue: str(i?.issue, 120), evidence: str(i?.evidence, 400), action: str(i?.action, 400) }))
+      .filter((i) => i.issue && i.action),
+    corrections: arr(data.corrections, 8)
+      .map((c) => ({ said: str(c?.said, 300), better: str(c?.better, 300), why: str(c?.why, 200) }))
+      .filter((c) => c.said && c.better),
+    plan: arr(data.plan, 7)
+      .map((p) => ({ day: str(p?.day, 40), task: str(p?.task, 400) }))
+      .filter((p) => p.day && p.task),
+    limitations: arr(data.limitations, 5).map((s) => str(s, 300)).filter(Boolean),
+    nextBandTips: str(data.nextBandTips, 600),
+    vocabulary: vocabList(data.vocabulary),
+    created: new Date().toISOString(),
+  };
+}
+
 const SPEAKING_OUTPUT = `Return ONLY this JSON:
 {"criteria":[{"key":"fluency","observation":"2-3 sentences quoting evidence (write this FIRST, then decide the score)","score":3-9 whole number,"practice":"one specific exercise"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","observation":"...","score":whole number or null,...}],
 "summary":"3 sentences: overall level, the main reason, the most important next step",
@@ -65,107 +162,6 @@ ${SPEAKING_OUTPUT}`;
   if (!voice && !typed && (m.confidence == null || m.confidence < 0))
     assessment.limitations.push('Pronunciation was estimated from the transcript only; record your answers for a fuller check.');
   return { assessment };
-}
-
-/* ---------------------------------------------------------------- assess (audio) */
-async function assessAudio(form, env) {
-  const files = form.getAll('audio').filter((f) => f && typeof f.arrayBuffer === 'function');
-  if (!files.length) throw Object.assign(new Error('No audio received'), { status: 400 });
-  let total = 0;
-  const parts = [];
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('metadata') || '[]');
-  } catch {}
-  for (const [i, f] of files.entries()) {
-    const buf = await f.arrayBuffer();
-    total += buf.byteLength;
-    if (total > 14_000_000) throw Object.assign(new Error('Audio too large'), { status: 413 });
-    parts.push({ text: `Recording ${i + 1} — question: ${str(meta[i]?.question, 400) || 'speaking task'}` });
-    parts.push({ inline_data: { mime_type: (f.type || 'audio/wav').split(';')[0], data: toBase64(buf) } });
-  }
-  const prompt = `You are ${EXAMINERS[form.get('examinerId')] || EXAMINERS.sajid}, a certified IELTS Speaking examiner. Listen to the candidate's recordings and assess them.
-Transcribe what you hear, then judge Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation FROM THE AUDIO (pronunciation must be judged from what you hear: sounds, word stress, rhythm, intonation, chunking).
-
-${SPEAKING_DESCRIPTORS}
-
-${CALIBRATION.replace(/- The transcript comes from automatic speech recognition[^\n]*\n/, '').replace(/- Pronunciation from text[^\n]*\n/, '')}
-
-Candidate's own transcript (may be incomplete): ${str(form.get('transcript'), 6000) || '(none)'}
-
-${SPEAKING_OUTPUT.replace('"limitations"', '"transcript":"what you heard, all recordings","limitations"')}`;
-  const { data, model } = await gemini(env, [{ text: prompt }, ...parts], { temperature: 0.2, maxTokens: 7000, timeout: 85000 });
-  const a = shapeSpeaking(data, { typed: false, source: 'audio-ai', exam: str(form.get('exam'), 10) || 'IELTS' });
-  a.transcript = str(data.transcript, 16000);
-  a.model = model;
-  if (!a.limitations.length) a.limitations = ['A practice estimate from an AI examiner, not an official IELTS result.'];
-  return { assessment: a };
-}
-
-/* ---------------------------------------------------------------- judge with the recorded answers
-   The app sends one WAV (all answers, 16 kHz mono, at most about 2 minutes). It is passed to
-   Gemini's file store as it arrived — no re-encoding here, which keeps the Worker's CPU time tiny —
-   used for this one marking, then deleted. */
-const GEMINI = 'https://generativelanguage.googleapis.com';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function uploadAudio(env, blob) {
-  const mime = 'audio/wav';
-  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': env.GEMINI_KEY,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(blob.size),
-      'X-Goog-Upload-Header-Content-Type': mime,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: 'testriq-speaking-answers' } }),
-  });
-  const url = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !url) throw fail(502, 'UPLOAD_FAILED', `The recording could not be prepared for marking (${start.status}).`);
-  const up = await fetch(url, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': env.GEMINI_KEY, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: blob,
-  });
-  const d = await up.json().catch(() => ({}));
-  let f = d.file;
-  if (!up.ok || !f || !f.uri) throw fail(502, 'UPLOAD_FAILED', `The recording could not be uploaded for marking (${up.status}).`);
-  for (let k = 0; k < 8 && f.state === 'PROCESSING'; k++) {
-    await wait(700);
-    const r = await fetch(`${GEMINI}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
-    if (r.ok) f = await r.json();
-  }
-  if (f.state === 'FAILED') throw fail(502, 'UPLOAD_FAILED', 'The recording could not be read.');
-  return { name: f.name, uri: f.uri, mime: f.mimeType || mime };
-}
-const deleteAudio = (env, name) => fetch(`${GEMINI}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_KEY } }).catch(() => {});
-
-async function judgeVoice(form, env, ctx) {
-  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503 });
-  let b;
-  try {
-    b = JSON.parse(form.get('payload') || '{}');
-  } catch {
-    throw fail(400, 'BAD_PAYLOAD', 'Bad payload');
-  }
-  const file = form.get('audio');
-  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  if (file.size > 6_500_000) throw fail(413, 'TOO_LARGE', 'The recording is too long.');
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('audioMeta') || '[]');
-  } catch {}
-  meta = arr(meta, 40).map((x) => ({ part: str(x?.part, 40) || 'Answer', question: str(x?.question, 300), start: Number(x?.start) || 0, end: Number(x?.end) || 0 }));
-  if (!meta.length) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  const file2 = await uploadAudio(env, file);
-  try {
-    return await judge(b, env, { ...file2, meta });
-  } finally {
-    const del = deleteAudio(env, file2.name);
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(del);
-  }
 }
 
 // ===== end of PART 3 of 7 — now paste part 4 =====
