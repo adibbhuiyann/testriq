@@ -4649,6 +4649,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
     accentCustom: "#3968f5",
     liveJudge: true,
     voiceMarking: true,
+    usageCounts: true,
     notebook: [],
     examDate: null,
   };
@@ -6907,6 +6908,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         row("", "Backup on this phone", NATIVE ? (TQ.backupLabel ? TQ.backupLabel() : "Saved with your phone's Google backup") : "Use a backup file to move your progress", NATIVE ? `<span class="pill good">On</span>` : "") +
           row("", "Save a backup file", "Your account, progress and settings in one file. Keep it in Google Drive or email it to yourself.", `<button class="btn ghost small" id="backupSave">Save</button>`) +
           row("", "Restore from a backup file", "Bring back your progress after reinstalling or on a new phone", `<button class="btn ghost small" data-restore-file>Restore</button>`) +
+          row("", "Share usage counts", "Anonymous totals, like how many tests are started and finished, help us improve Testriq. No name, account, answers or device id are sent", sw("usageCounts", "Share usage counts")) +
           row("", "Privacy policy", "How Testriq handles your data", `<button class="btn ghost small" data-open="privacy">Open</button>`) +
           row("", signedIn() ? "Delete account" : "Clear this device", signedIn() ? "Permanently delete your account and data" : "Remove all Testriq data from this device", `<button class="btn danger small" data-acct="delete">${signedIn() ? "Delete" : "Clear"}</button>`),
       ) +
@@ -8842,13 +8844,15 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
   };
 
   /* ---------------------------------------------------------------- server: identify this app and device (for fair daily limits) */
-  const APPV = "1.0.3.5";
+  const APPV = "1.0.3.6";
+  let freshDevice = false; // true on the very first launch on this device (for the "new devices" count)
   const devId = (() => {
     try {
       let d = localStorage.getItem("tqDevice");
       if (!d) {
         d = rid() + rid();
         localStorage.setItem("tqDevice", d);
+        freshDevice = true;
       }
       return d;
     } catch {
@@ -8883,8 +8887,113 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
       const d = await (await baseFetch(ep, { credentials: "omit" })).json();
       workerVer = d.version || "";
       TQ.server = d;
+      Usage.flush();
     } catch {}
   })();
+
+  /* ---------------------------------------------------------------- usage counts (anonymous) */
+  // Counts how Testriq is used so it can get better: the app opened, a test started or finished (its exam and
+  // skill), and "used Testriq" once a day, week and month. The once-a-day marks are kept on this device, so no
+  // name, account, answer or device id is sent; the server keeps daily totals only. Off: Settings, Data & privacy.
+  const Usage = (() => {
+    const QK = "tqUsageQueue", FK = "tqUsageMarks";
+    const platform = window.TestriqNative ? "android" : window.TestriqDesktop ? "windows" : "web";
+    const load = (k, d) => {
+      try {
+        return JSON.parse(localStorage.getItem(k) || "null") || d;
+      } catch {
+        return d;
+      }
+    };
+    const keep = (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch {}
+    };
+    let queue = load(QK, []);
+    if (!Array.isArray(queue)) queue = [];
+    const today = () => new Date().toISOString().slice(0, 10);
+    const monday = () => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      return d.toISOString().slice(0, 10);
+    };
+    const on = () => state.usageCounts !== false;
+    function add(n, x) {
+      if (!on()) {
+        if (queue.length) keep(QK, (queue = []));
+        return;
+      }
+      queue.push(x ? { n, d: today(), x: String(x).slice(0, 40) } : { n, d: today() });
+      if (queue.length > 200) queue = queue.slice(-200);
+      keep(QK, queue);
+    }
+    // "used Testriq" once a day, once a week and once a month on this device, and once ever for a new device
+    function marks() {
+      const m = load(FK, {});
+      const d = today(), w = monday(), mo = d.slice(0, 7);
+      if (m.day !== d) add("day"), (m.day = d);
+      if (m.week !== w) add("week"), (m.week = w);
+      if (m.month !== mo) add("month"), (m.month = mo);
+      if (!m.seen) {
+        if (freshDevice) add("new");
+        m.seen = 1;
+      }
+      keep(FK, m);
+    }
+    let sending = false;
+    async function flush() {
+      const ep = aiEndpoint();
+      if (!on() || sending || !queue.length || !ep || !(TQ.server && TQ.server.stats) || navigator.onLine === false) return;
+      sending = true;
+      const batch = queue.slice(0, 60);
+      try {
+        const r = await baseFetch(ep, {
+          method: "POST",
+          credentials: "omit",
+          keepalive: true,
+          headers: { "Content-Type": "application/json", "X-Testriq-App": "testriq/" + APPV },
+          body: JSON.stringify({ action: "stats", platform, version: APPV, events: batch }),
+        });
+        // sent (or refused as unreadable): drop them; any other failure keeps them for next time
+        if (r.ok || r.status === 400) keep(QK, (queue = queue.slice(batch.length)));
+      } catch {
+      } finally {
+        sending = false;
+      }
+    }
+    const key = (t) => (t && t.exam ? t.exam + "-" + (t.mode === "overall" ? "Mock" : String(t.skill || "Other")) : "");
+    return { add, marks, flush, key };
+  })();
+  TQ.usage = Usage;
+  try {
+    Usage.add("open");
+    Usage.marks();
+  } catch {}
+  document.addEventListener("visibilitychange", () => {
+    try {
+      if (document.visibilityState === "visible") Usage.marks();
+      else Usage.flush();
+    } catch {}
+  });
+  const startForUsage = window.start;
+  window.start = function (id) {
+    const out = startForUsage.apply(this, arguments);
+    try {
+      const t = typeof tests !== "undefined" ? tests.find((x) => x.id === id) : null;
+      if (t) Usage.add("start", Usage.key(t));
+    } catch {}
+    return out;
+  };
+  const afterResultForUsage = window.tqAfterResult;
+  window.tqAfterResult = function (row) {
+    try {
+      const t = row && (row.exam ? row : typeof tests !== "undefined" ? tests.find((x) => x.id === row.testId) : null);
+      if (t) Usage.add("finish", Usage.key(t));
+      Usage.flush();
+    } catch {}
+    return afterResultForUsage ? afterResultForUsage.apply(this, arguments) : undefined;
+  };
 
   /* ---------------------------------------------------------------- page hooks */
   const baseRender = window.render;

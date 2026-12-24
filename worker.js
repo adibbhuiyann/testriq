@@ -693,6 +693,8 @@ async function database(env) {
       env.DB.prepare('CREATE INDEX IF NOT EXISTS sessions_uid ON sessions(uid)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, who, kind))'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS resets (email TEXT PRIMARY KEY, hash TEXT NOT NULL, expires INTEGER, tries INTEGER DEFAULT 0, sent INTEGER, day TEXT, count INTEGER DEFAULT 0)'),
+      // 1.0.7: anonymous usage counts, daily totals only (see "usage counts" below)
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS stats (day TEXT NOT NULL, name TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, name, detail))"),
     ]);
     // 1.0.3: how the account signs in ("password" or "google")
     try {
@@ -995,6 +997,8 @@ const LIMITS = {
   login: { ip: 150 },
   reset: { ip: 15 },
   google: { ip: 100 },
+  stats: { ip: 1500 },
+  statsLogin: { ip: 60 },
 };
 const AI_KINDS = new Set(['judge', 'voice', 'writing', 'weekly']);
 async function limit(env, req, kind) {
@@ -1040,9 +1044,288 @@ async function limit(env, req, kind) {
 }
 const ACCOUNT_KIND = { 'account.signup': 'signup', 'account.login': 'login', 'account.resetRequest': 'reset', 'account.resetConfirm': 'login', 'account.google': 'google', 'account.pull': 'sync', 'account.push': 'sync' };
 
+/* ---------------------------------------------------------------- usage counts (anonymous) */
+// The app sends small counts so the owner can see how Testriq is used: the app opened, a test started or
+// finished (its exam and skill only), and "this device used Testriq" once a day, week and month. The app
+// keeps those once-a-day marks itself, so the server never needs a device id: it adds to daily totals and
+// stores nothing else. The owner reads them at /stats with the STATS_KEY secret.
+const STAT_ONCE = new Set(['day', 'week', 'month', 'new']);
+const STAT_TESTS = new Set(['start', 'finish']);
+const STAT_EXAMS = new Set(['IELTS', 'SAT', 'PTE']);
+const STAT_PLATFORMS = new Set(['android', 'windows', 'web']);
+const dayShift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const weekStart = (d) => dayShift(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
+function statDay(d, now) {
+  // the day it happened on the device (counts wait on the phone while it is offline), up to a week back
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return now;
+  return d <= now && d >= dayShift(now, -7) ? d : now;
+}
+async function usageCounts(b, req, env) {
+  const DB = await database(env);
+  const now = today();
+  const platform = STAT_PLATFORMS.has(b.platform) ? b.platform : 'web';
+  const version = /^\d{1,3}(\.\d{1,4}){1,3}$/.test(String(b.version || '')) ? String(b.version) : 'unknown';
+  const cc = String(req.cf?.country || '');
+  const country = /^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc : 'unknown';
+  const add = new Map();
+  const bump = (day, name, detail = '') => add.set(day + '|' + name + '|' + detail, (add.get(day + '|' + name + '|' + detail) || 0) + 1);
+  const seen = new Map();
+  for (const e of arr(b.events, 60)) {
+    if (!e || typeof e.n !== 'string') continue;
+    const day = statDay(e.d, now);
+    const k = e.n + day;
+    seen.set(k, (seen.get(k) || 0) + 1);
+    if (e.n === 'open') {
+      if (seen.get(k) <= 30) bump(day, 'open');
+    } else if (STAT_ONCE.has(e.n)) {
+      if (seen.get(k) > 1) continue; // one device sends each of these once a day at most
+      bump(day, e.n);
+      if (e.n === 'day') {
+        bump(day, 'platform', platform);
+        bump(day, 'version', version);
+        bump(day, 'country', country);
+      }
+    } else if (STAT_TESTS.has(e.n)) {
+      const x = str(e.x, 40);
+      const cut = x.indexOf('-');
+      const exam = x.slice(0, cut);
+      const skill = x.slice(cut + 1);
+      if (cut < 1 || !STAT_EXAMS.has(exam) || !/^[A-Za-z][A-Za-z &]{0,30}$/.test(skill) || seen.get(k) > 40) continue;
+      bump(day, e.n, exam + '-' + skill);
+    }
+  }
+  if (!add.size) return { ok: true, counted: 0 };
+  const up = 'INSERT INTO stats (day, name, detail, n) VALUES (?, ?, ?, ?) ON CONFLICT(day, name, detail) DO UPDATE SET n = n + excluded.n';
+  await DB.batch([...add].slice(0, 80).map(([key, n]) => {
+    const [day, name, detail] = key.split('|');
+    return DB.prepare(up).bind(day, name, detail, n);
+  }));
+  return { ok: true, counted: add.size };
+}
+
+/* ---------------------------------------------------------------- the owner's stats page (/stats) */
+const STATS_COOKIE = 'tq_stats';
+async function hmacHex(key, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)));
+}
+const statsPass = async (env, exp) => exp + '.' + (await hmacHex(env.STATS_KEY, 'testriq-stats:' + exp));
+async function statsSignedIn(req, env) {
+  const c = (req.headers.get('Cookie') || '').split(/;\s*/).find((x) => x.startsWith(STATS_COOKIE + '='));
+  if (!c) return false;
+  const v = c.slice(STATS_COOKIE.length + 1);
+  const exp = Number(v.split('.')[0]);
+  return Number.isFinite(exp) && exp > Date.now() && sameText(v, await statsPass(env, exp));
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const COUNTRY = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+const countryName = (cc) => {
+  if (cc === 'unknown') return 'Not known';
+  try {
+    return (COUNTRY && COUNTRY.of(cc)) || cc;
+  } catch {
+    return cc;
+  }
+};
+const PLATFORM_NAME = { android: 'Android app', windows: 'Windows app', web: 'Web app' };
+const dateLabel = (d, long) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}), timeZone: 'UTC' });
+
+function statsShell(body, nonce = '') {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Testriq stats</title>
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#10141a" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;--paper:#f3f5f8;--card:#ffffff;--ink:#10172b;--muted:#4d5569;--rule:#e0e4e9;--grid:#e6e9ee;--bar:#2f59df;--bar-hi:#2247c0;--track:#e8ecf7;--focus:#2f59df;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--paper:#10141a;--card:#171c23;--ink:#e8ebf4;--muted:#9ea4b5;--rule:#2a3039;--grid:#262c35;--bar:#6a90f1;--bar-hi:#8eacf6;--track:#222a3a;--focus:#87a8f7;--bad:#ff8a7a}}
+*{box-sizing:border-box}html,body{margin:0;overflow-x:clip}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
+h1{font-size:1.5rem;line-height:1.2;margin:0;text-wrap:balance}h2{font-size:1rem;margin:0 0 4px}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:.875rem}
+a{color:inherit;text-underline-offset:.2em}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.range{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 16px}
+.range a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;background:var(--card);text-decoration:none;font-size:.875rem}
+.range a[aria-current]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile.lead{grid-column:1/-1}.tile.lead b{font-size:3rem;line-height:1.05}
+@media (min-width:700px){.tiles{grid-template-columns:1.4fr repeat(4,minmax(0,1fr))}.tile.lead{grid-column:auto}}
+.tile,.card{background:var(--card);border:1px solid var(--rule);border-radius:14px}
+.tile{padding:12px 14px}.tile b{display:block;font-size:1.75rem;line-height:1.15;font-weight:650;margin-top:2px}
+.card{padding:16px;margin-bottom:12px}.grid{display:grid;gap:12px}@media (min-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid .card{margin:0}}
+.readout{min-height:1.5em;margin:8px 0 4px;font-size:.9375rem}.readout b{font-weight:650}
+/* daily users: plain HTML bars, so the labels stay readable on a phone */
+.chart{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:180px auto;column-gap:8px;margin-top:14px}
+.yaxis{position:relative;min-width:1.6em;font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.yaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
+.plot{position:relative;border-bottom:1px solid var(--rule)}
+.gl{position:absolute;left:0;right:0;height:1px;background:var(--grid)}
+.bars{position:absolute;inset:0;display:flex;gap:2px}.bars.dense{gap:1px}
+button.col{flex:1 1 0;min-width:0;min-height:0;position:relative;display:flex;align-items:flex-end;justify-content:center;padding:0;border:0;border-radius:0;background:none;color:inherit;cursor:pointer}
+button.col:active{transform:none}
+.col .bar{display:block;width:100%;max-width:24px;background:var(--bar);border-radius:4px 4px 0 0}
+.bars.dense .col .bar{border-radius:2px 2px 0 0}
+.col:hover .bar,.col:focus-visible .bar{background:var(--bar-hi)}
+button.col:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.tip{position:absolute;right:0;font-size:.75rem;font-weight:650;color:var(--ink);white-space:nowrap;line-height:1}
+.xaxis{grid-column:2;display:flex;justify-content:space-between;gap:8px;padding-top:6px;font-size:.75rem;color:var(--muted)}
+.shares{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.shares li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}
+.shares .track{grid-column:1/-1;height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+.shares .fill{display:block;height:100%;border-radius:999px;background:var(--bar)}
+.shares .v{font-variant-numeric:tabular-nums;font-size:.9375rem}
+table{width:100%;border-collapse:collapse;font-size:.9375rem}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;color:var(--muted);font-size:.8125rem}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--muted);font-size:.875rem}
+form{display:grid;gap:10px;max-width:360px}label{display:grid;gap:4px;font-weight:600}
+input{font:inherit;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--ink);color:var(--paper);cursor:pointer}
+button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+.err{color:var(--bad);font-weight:600}.empty{padding:24px 16px;text-align:center}
+</style></head><body><main>${body}</main>${nonce ? `<script nonce="${nonce}">${STATS_SCRIPT}</script>` : ''}</body></html>`;
+}
+// Tapping or hovering a day's bar shows that day's numbers above the chart (the same numbers are in the table).
+const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
+document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();`;
+
+function statsLogin(msg = '') {
+  return statsShell(`<header><h1>Testriq stats</h1></header>
+<form method="post" action="/stats"><label>Password<input type="password" name="key" autocomplete="current-password" required autofocus></label>
+${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button type="submit">Show stats</button>
+<p class="muted small">This is the STATS_KEY secret you saved in Cloudflare. You stay signed in on this device for 30 days.</p></form>`);
+}
+
+function dailyChart(days, byDay) {
+  const max = Math.max(1, ...days.map((d) => byDay[d].users));
+  const mag = Math.pow(10, Math.floor(Math.log10(max)));
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max / mag <= 2 ? mag / 2 : max / mag <= 5 ? mag : mag * 2;
+  const top = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top; v += step) ticks.push(v);
+  const pct = (v) => ((v / top) * 100).toFixed(2) + '%';
+  const last = days.length - 1;
+  const cols = days.map((d, i) => {
+    const v = byDay[d].users;
+    const label = `${dateLabel(d, true)}: ${v} users, ${byDay[d].fresh} new, ${byDay[d].opens} app opens`;
+    const tip = i === last ? `<span class="tip" style="bottom:calc(${pct(v)} + 4px)">${fmt(v)}</span>` : '';
+    return `<button type="button" class="col" aria-label="${esc(label)}" title="${esc(label)}" data-day="${esc(dateLabel(d, true))}" data-users="${v}" data-new="${byDay[d].fresh}" data-opens="${byDay[d].opens}">${v ? `<span class="bar" style="height:${pct(v)}"></span>` : ''}${tip}</button>`;
+  }).join('');
+  const x = [0, Math.floor(last / 2), last].map((i) => `<span>${esc(dateLabel(days[i]))}</span>`).join('');
+  return `<div class="chart" id="chart" role="group" aria-label="Daily users, one bar per day">
+<div class="yaxis" aria-hidden="true">${ticks.map((v) => `<span style="bottom:${pct(v)}">${fmt(v)}</span>`).join('')}</div>
+<div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
+<div class="xaxis" aria-hidden="true">${x}</div></div>`;
+}
+function shareList(rows, name) {
+  const total = rows.reduce((a, r) => a + r.n, 0);
+  if (!total) return '<p class="muted small">Nothing counted yet.</p>';
+  return `<ul class="shares">${rows.map((r) => {
+    const pct = Math.round((r.n / total) * 100);
+    return `<li><span>${esc(name(r.detail))}</span><span class="v">${pct < 1 ? '<1' : pct}%</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
+  }).join('')}</ul>`;
+}
+async function statsDashboard(env, url) {
+  const DB = await database(env);
+  const range = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
+  const now = today();
+  const since = dayShift(now, -(range - 1));
+  const monthStart = now.slice(0, 8) + '01';
+  const from = [since, monthStart, weekStart(now)].sort()[0];
+  const rows = (await DB.prepare('SELECT day, name, detail, n FROM stats WHERE day >= ?').bind(from).all()).results || [];
+  const sum = (f) => rows.reduce((a, r) => (f(r) ? a + r.n : a), 0);
+  const inRange = (r) => r.day >= since;
+  const days = Array.from({ length: range }, (_, i) => dayShift(since, i));
+  const byDay = Object.fromEntries(days.map((d) => [d, { users: 0, fresh: 0, opens: 0 }]));
+  for (const r of rows) {
+    if (!byDay[r.day]) continue;
+    if (r.name === 'day') byDay[r.day].users += r.n;
+    if (r.name === 'new') byDay[r.day].fresh += r.n;
+    if (r.name === 'open') byDay[r.day].opens += r.n;
+  }
+  const group = (name) => {
+    const m = new Map();
+    rows.filter((r) => inRange(r) && r.name === name).forEach((r) => m.set(r.detail, (m.get(r.detail) || 0) + r.n));
+    return [...m].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
+  };
+  const tests = new Map();
+  rows.filter((r) => inRange(r) && (r.name === 'start' || r.name === 'finish')).forEach((r) => {
+    const t = tests.get(r.detail) || { start: 0, finish: 0 };
+    t[r.name] += r.n;
+    tests.set(r.detail, t);
+  });
+  const testRows = [...tests].sort((a, b) => b[1].start - a[1].start || a[0].localeCompare(b[0]));
+  const countries = group('country');
+  const topCountries = countries.slice(0, 8);
+  const rest = countries.slice(8).reduce((a, r) => a + r.n, 0);
+  if (rest) topCountries.push({ detail: 'other', n: rest });
+  const tile = (label, v, note, lead) => `<div class="tile${lead ? ' lead' : ''}"><span class="muted small">${label}</span><b>${fmt(v)}</b>${note ? `<span class="muted small">${note}</span>` : ''}</div>`;
+  const any = rows.length > 0;
+  const nonce = randomHex(12);
+  const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
+<nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
+<section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
+${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
+<section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
+<p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
+${dailyChart(days, byDay)}
+<details><summary>See the numbers</summary><table><thead><tr><th>Day</th><th class="n">Users</th><th class="n">New</th><th class="n">App opens</th></tr></thead><tbody>${days.slice().reverse().map((d) => `<tr><td>${esc(dateLabel(d, true))}</td><td class="n">${fmt(byDay[d].users)}</td><td class="n">${fmt(byDay[d].fresh)}</td><td class="n">${fmt(byDay[d].opens)}</td></tr>`).join('')}</tbody></table></details></section>
+<section class="card" aria-labelledby="tests-h"><h2 id="tests-h">Tests</h2><p class="muted small">Started and finished in the last ${range} days.</p>
+${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Started</th><th class="n">Finished</th></tr></thead><tbody>${testRows.map(([k, t]) => `<tr><td>${esc(k.replace('-', ' '))}</td><td class="n">${fmt(t.start)}</td><td class="n">${fmt(t.finish)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No tests counted yet.</p>'}</section>
+<div class="grid">
+<section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
+<section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
+<h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
+</div>
+<p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
+  return { html: statsShell(body, nonce), nonce };
+}
+async function statsPage(req, env) {
+  const url = new URL(req.url);
+  const page = (html, status = 200, extra = {}, nonce = '') =>
+    new Response(html, {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex',
+        'Referrer-Policy': 'same-origin',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        ...extra,
+      },
+    });
+  const note = (title, text) => statsShell(`<header><h1>Testriq stats</h1></header><div class="card"><h2>${esc(title)}</h2><p class="muted">${text}</p></div>`);
+  if (!env.STATS_KEY) return page(note('Choose a stats password first', 'In Cloudflare, open Workers &amp; Pages, then <b>testriq</b>, then Settings, then Variables and Secrets. Add a <b>Secret</b> named <b>STATS_KEY</b> with a long password only you know, save it, then open this page again.'));
+  if (!env.DB) return page(note('Cloud accounts are off', 'The stats are kept in the same database as Testriq accounts. Connect the database (step 4 in SETUP.md) first.'));
+  const clear = `${STATS_COOKIE}=; Path=/stats; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+  if (url.searchParams.has('logout')) return page(statsLogin(), 200, { 'Set-Cookie': clear });
+  if (req.method === 'POST') {
+    // a sign-in form posted from another site is refused (some browsers send "null" for this page's own form)
+    const origin = req.headers.get('Origin');
+    if (origin && origin !== 'null' && origin !== url.origin) return page(statsLogin('Please try again.'), 403);
+    try {
+      await limit(env, req, 'statsLogin');
+    } catch {
+      return page(statsLogin('Too many tries from this network today. Try again tomorrow.'), 429);
+    }
+    const form = await req.formData().catch(() => null);
+    const key = form ? String(form.get('key') || '') : '';
+    if (!sameText(await sha256(key), await sha256(env.STATS_KEY))) return page(statsLogin('That password is not right.'), 401);
+    const exp = Date.now() + 30 * 864e5;
+    return new Response(null, { status: 303, headers: { Location: '/stats', 'Cache-Control': 'no-store', 'Set-Cookie': `${STATS_COOKIE}=${await statsPass(env, exp)}; Path=/stats; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+  }
+  if (req.method !== 'GET') return page(statsLogin(), 405);
+  if (!(await statsSignedIn(req, env))) return page(statsLogin());
+  const { html, nonce } = await statsDashboard(env, url);
+  return page(html, 200, {}, nonce);
+}
+
 /* ---------------------------------------------------------------- router */
 export default {
   async fetch(req, env, ctx) {
+    // the owner's stats page is a page of its own, opened in a browser, not an app request
+    if (new URL(req.url).pathname.replace(/\/+$/, '') === '/stats') return statsPage(req, env);
     const origin = req.headers.get('Origin') || '';
     const allowed = [...DEFAULT_ORIGINS, ...(env.ALLOWED || '').split(',').map((x) => x.trim()).filter(Boolean)];
     const ok = !origin || allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
@@ -1071,7 +1354,7 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.6',
+          version: '1.0.7',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
@@ -1080,6 +1363,7 @@ export default {
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
+          stats: !!env.DB,
           models: modelCache.list ? modelCache.list.filter(usable).slice(0, 12) : SCORING_MODELS,
           check: 'Add ?check=1 to this address to test the AI examiner.',
         },
@@ -1120,6 +1404,10 @@ export default {
       if (typeof b.action === 'string' && b.action.startsWith('account.')) {
         if (ACCOUNT_KIND[b.action]) await limit(env, req, ACCOUNT_KIND[b.action]);
         return json(await account(b.action, b, env), 200, cors);
+      }
+      if (b.action === 'stats') {
+        await limit(env, req, 'stats');
+        return json(await usageCounts(b, req, env), 200, cors);
       }
       const KIND = { ping: 'followup', followup: 'followup', judge: 'judge', writing: 'writing', weekly: 'weekly' };
       if (KIND[b.action]) await limit(env, req, KIND[b.action]);

@@ -29,6 +29,11 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 - **Live judge:** during IELTS speaking tests a live band meter updates after every answer, with a quick tip. It scores the four criteria from what you said (answer development, linking, vocabulary range, idioms, grammar range and slips) and how you said it (speaking rate, pauses, response delay, recognition clarity), across the full band range 3–9.
 - At the end, the AI examiner (when connected) marks Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation. It uses whole bands per criterion and official rounding for the overall band, and it lists corrections taken from your own answers. Without a connection, the live judge's full report is used.
 
+## Version 1.0.3.6
+
+- **Usage counts for the owner.** The app counts, anonymously, how it is used: the app opened, a test started or finished (exam and skill), and "used Testriq" once a day, week and month. No name, account, answers or device id are sent, and the server keeps daily totals only. Learners can turn it off in Settings › Data & privacy › Share usage counts. The owner sees the totals on the server's private stats page (`/stats` on the Worker address, password `STATS_KEY`; see SETUP.md).
+- **Keeps the live band label inside its box** on the web look.
+
 ## Version 1.0.3.5
 
 - **Your exam date, and a plan to get there.** Home asks how many days until your test: pick IELTS Academic, IELTS General Training, Digital SAT or PTE Academic and the date. It then shows the days left, today's tasks (each one ticks itself off when you finish a matching test, and you can tick the others by hand) and a road map in five stretches: find your level, build your skills, practise under time, full mock tests and the final week, each with its own dates. Your IELTS band target, if you set one, decides the daily tasks.

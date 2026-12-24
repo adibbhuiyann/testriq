@@ -118,6 +118,14 @@ The Worker finds the voice by its name (it must start with "Sajid"). To choose a
 
 ElevenLabs' free plan gives 10,000 characters a month and is for non-commercial use; before launching on Google Play, move to a paid plan (Starter or above) so the voice may be used in a published app.
 
+## Usage stats (free, 2 minutes)
+
+From version 1.0.3.6 the app sends anonymous usage counts (the app opened, tests started and finished, daily, weekly and monthly users, new installs, country, app version, Android, Windows or web). The Worker keeps daily totals only, in the same database as accounts. Learners can turn it off in Settings › Data & privacy › Share usage counts.
+
+1. Cloudflare → the `testriq` Worker → **Settings → Variables and Secrets → Add** → Type **Secret**, name `STATS_KEY`, value = a long password only you know → **Deploy**. Never put it in this repository or send it to anyone.
+2. Open your Worker address with `/stats` at the end (for example `https://testriq.adibbhuiyan019.workers.dev/stats`), type the password and tap **Show stats**. The page remembers your phone or computer for 30 days; **Sign out** forgets it.
+3. Check it: the Worker address shows `"stats": true`. Numbers appear once people use version 1.0.3.6 or later. Days run on GMT.
+
 ## Windows app (automatic)
 
 GitHub builds the Windows installer by itself whenever the app changes, and keeps it at
