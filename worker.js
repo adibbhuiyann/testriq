@@ -165,7 +165,7 @@ async function availableModels(env) {
     modelCache = { at: Date.now(), list };
     return list;
   } catch (e) {
-    if (e.code) throw e;
+    if (typeof e.code === 'string') throw e;
     return null; // Google didn't answer the list in time; the built-in list is used instead
   } finally {
     clearTimeout(timer);
@@ -203,15 +203,19 @@ async function modelOrder(env, fast) {
   return list.length ? list.slice(0, 7) : [...builtIn];
 }
 
+/* A model that ran out of time goes to the back of the queue for ten minutes, so the next learner doesn't wait for it too. */
+const slowUntil = new Map();
+
 /** Calls Gemini, trying several models until one answers. Returns { data, model }.
     With anyAnswer, any reply from Google counts (used by the connection check). */
-async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, anyAnswer = false } = {}) {
+async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, perModel = fast ? 9000 : 35000, anyAnswer = false } = {}) {
   if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503, code: 'NO_KEY' });
-  const models = await modelOrder(env, fast);
+  const order = await modelOrder(env, fast);
+  const isSlow = (m) => (slowUntil.get(m) || 0) > Date.now();
+  const models = [...order.filter((m) => !isSlow(m)), ...order.filter(isSlow)];
   // Marking may take up to 80 s in total, but no single model may use more than 35 s,
   // so a slow or busy model always leaves time for the next one.
   const total = fast ? timeout : Math.max(timeout, 80000);
-  const perModel = fast ? 9000 : 35000;
   const failures = [];
   const started = Date.now();
   const giveUp = () => {
@@ -234,7 +238,8 @@ async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens =
       const left = total - (Date.now() - started);
       if (left < 2500) throw giveUp();
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), Math.min(left, perModel));
+      const allowed = Math.min(left, perModel);
+      const timer = setTimeout(() => ctrl.abort(), allowed);
       try {
         const generationConfig = { responseMimeType: 'application/json', temperature, maxOutputTokens: room };
         if (limitThinking) generationConfig.thinkingConfig = { thinkingBudget: fast ? 0 : 1024 };
@@ -244,7 +249,10 @@ async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens =
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
           body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
         });
-        const body = await r.json().catch(() => ({}));
+        const body = await r.json().catch((e) => {
+          if (ctrl.signal.aborted) throw e; // out of time half-way through the answer
+          return {};
+        });
         if (!r.ok) {
           const msg = String(body?.error?.message || '');
           const bad = keyProblem(r.status, body?.error);
@@ -270,8 +278,12 @@ async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens =
         failures.push({ kind: 'error', text: `${model}: unreadable answer (${cand.finishReason || body.promptFeedback?.blockReason || 'no text'})` });
         break;
       } catch (e) {
-        if (e.code) throw e;
-        failures.push({ kind: e.name === 'AbortError' ? 'slow' : 'error', text: `${model}: ${e.name === 'AbortError' ? 'timed out' : e.message}` });
+        // Only our own refusals (text codes such as KEY_INVALID) stop here. A request that ran out of time is a
+        // DOMException whose code is the number 20: it must move on to the next model.
+        if (typeof e.code === 'string') throw e;
+        const slow = ctrl.signal.aborted;
+        if (slow && allowed >= perModel) slowUntil.set(model, Date.now() + 10 * 60 * 1000);
+        failures.push({ kind: slow ? 'slow' : 'error', text: `${model}: ${slow ? 'timed out' : e.message}` });
         break;
       } finally {
         clearTimeout(timer);
@@ -337,7 +349,7 @@ ${
 - Sound like a real person talking, not a textbook: natural spoken British English with contractions (you've, what's, I'd, don't), everyday words and a relaxed rhythm. Vary how you start questions (And…, So…, What about…, Why do you think…, How come…). At most 30 words.
 - First, a very short neutral spoken acknowledgement of what they said (1–4 words, e.g. "Right.", "I see.", "Okay.", "Mm, interesting.", "Fair enough."). Never praise or judge ("great answer" is forbidden). Vary it; don't reuse: ${JSON.stringify(arr(b.recentAcks, 6).map((x) => str(x, 30)))}
 Return JSON: {"ack":"...","question":"...","kind":"challenge"|"probe"|"extend"|"recall"|"clarify"}`;
-  const { data, model } = await gemini(env, [{ text: prompt }], { fast: true, temperature: 0.85, maxTokens: 300, timeout: 12000 });
+  const { data, model } = await gemini(env, [{ text: prompt }], { fast: true, temperature: 0.85, maxTokens: 300, timeout: 8500, perModel: 4500 });
   const q = str(data.question, 300).replace(/^["“]|["”]$/g, '');
   if (!q || q.split(/\s+/).length < 3) throw Object.assign(new Error('empty question'), { status: 502 });
   let ack = str(data.ack, 40).replace(/^["“]|["”]$/g, '');
@@ -1354,7 +1366,7 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.7',
+          version: '1.0.8',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,

@@ -1,91 +1,134 @@
 // ===== Testriq worker · PART 7 of 7 — paste this right after part 6 =====
-/* ---------------------------------------------------------------- transcribe (Windows app)
-   The Windows app has no speech recogniser of its own, so it cuts each answer into pieces of at
-   most about 25 seconds (16 kHz mono WAV, under 1 MB) and sends them here one by one. Small files
-   go to Gemini inline, so the Worker's CPU time stays tiny. Nothing is stored. */
-async function transcribe(form, env) {
-  if (!env.GEMINI_KEY) throw fail(503, 'NOT_CONFIGURED', 'GEMINI_KEY is not set on the Worker');
-  const file = form.get('audio');
-  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  if (file.size > 1_200_000) throw fail(413, 'TOO_LARGE', 'The recording is too long.');
-  const before = str(form.get('context'), 600);
-  const prompt = `Transcribe this recording of an English learner speaking during an exam practice (IELTS, PTE or SAT).
-Write down exactly what is said, word for word, in the order spoken:
-- keep filler sounds (um, uh, er), repetitions, false starts and grammar mistakes as they are; never correct or improve anything
-- use ordinary spelling and light punctuation; write numbers as the speaker says them
-- if a word is unclear, write your best guess; never add words that were not spoken
-- if there is no speech at all (silence, noise, breathing), return an empty text
-${before ? `What the speaker said just before this (for context only, do not repeat it): "${before}"\n` : ''}Return ONLY JSON: {"text":"..."}`;
-  const data = toBase64(await file.arrayBuffer());
-  const { data: out, model } = await gemini(env, [{ text: prompt }, { inline_data: { mime_type: 'audio/wav', data } }], { fast: true, temperature: 0, maxTokens: 1200, timeout: 25000 });
-  return { text: str(out && out.text, 4000).replace(/\s+/g, ' ').trim(), model };
+function dailyChart(days, byDay) {
+  const max = Math.max(1, ...days.map((d) => byDay[d].users));
+  const mag = Math.pow(10, Math.floor(Math.log10(max)));
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max / mag <= 2 ? mag / 2 : max / mag <= 5 ? mag : mag * 2;
+  const top = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top; v += step) ticks.push(v);
+  const pct = (v) => ((v / top) * 100).toFixed(2) + '%';
+  const last = days.length - 1;
+  const cols = days.map((d, i) => {
+    const v = byDay[d].users;
+    const label = `${dateLabel(d, true)}: ${v} users, ${byDay[d].fresh} new, ${byDay[d].opens} app opens`;
+    const tip = i === last ? `<span class="tip" style="bottom:calc(${pct(v)} + 4px)">${fmt(v)}</span>` : '';
+    return `<button type="button" class="col" aria-label="${esc(label)}" title="${esc(label)}" data-day="${esc(dateLabel(d, true))}" data-users="${v}" data-new="${byDay[d].fresh}" data-opens="${byDay[d].opens}">${v ? `<span class="bar" style="height:${pct(v)}"></span>` : ''}${tip}</button>`;
+  }).join('');
+  const x = [0, Math.floor(last / 2), last].map((i) => `<span>${esc(dateLabel(days[i]))}</span>`).join('');
+  return `<div class="chart" id="chart" role="group" aria-label="Daily users, one bar per day">
+<div class="yaxis" aria-hidden="true">${ticks.map((v) => `<span style="bottom:${pct(v)}">${fmt(v)}</span>`).join('')}</div>
+<div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
+<div class="xaxis" aria-hidden="true">${x}</div></div>`;
 }
-
-/* ---------------------------------------------------------------- fair daily limits
-   Counted per phone (the app's X-Testriq-Device id) and per internet address, in D1.
-   Many people can share one address (mobile networks), so those limits are generous. */
-const LIMITS = {
-  judge: { device: 30, ip: 200 },
-  voice: { device: 15, ip: 100 },
-  writing: { device: 25, ip: 150 },
-  followup: { device: 700, ip: 5000 },
-  speak: { device: 400, ip: 3000 },
-  transcribe: { device: 600, ip: 4000 },
-  weekly: { device: 12, ip: 100 },
-  sync: { device: 600, ip: 6000 },
-  check: { ip: 40 },
-  signup: { ip: 20 },
-  login: { ip: 150 },
-  reset: { ip: 15 },
-  google: { ip: 100 },
-};
-const AI_KINDS = new Set(['judge', 'voice', 'writing', 'weekly']);
-async function limit(env, req, kind) {
-  const L = LIMITS[kind];
-  if (!env.DB || !L) return;
-  let DB;
-  try {
-    DB = await database(env);
-  } catch (e) {
-    console.log('database not ready, letting the request through:', e.message);
-    return;
+function shareList(rows, name) {
+  const total = rows.reduce((a, r) => a + r.n, 0);
+  if (!total) return '<p class="muted small">Nothing counted yet.</p>';
+  return `<ul class="shares">${rows.map((r) => {
+    const pct = Math.round((r.n / total) * 100);
+    return `<li><span>${esc(name(r.detail))}</span><span class="v">${pct < 1 ? '<1' : pct}%</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
+  }).join('')}</ul>`;
+}
+async function statsDashboard(env, url) {
+  const DB = await database(env);
+  const range = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
+  const now = today();
+  const since = dayShift(now, -(range - 1));
+  const monthStart = now.slice(0, 8) + '01';
+  const from = [since, monthStart, weekStart(now)].sort()[0];
+  const rows = (await DB.prepare('SELECT day, name, detail, n FROM stats WHERE day >= ?').bind(from).all()).results || [];
+  const sum = (f) => rows.reduce((a, r) => (f(r) ? a + r.n : a), 0);
+  const inRange = (r) => r.day >= since;
+  const days = Array.from({ length: range }, (_, i) => dayShift(since, i));
+  const byDay = Object.fromEntries(days.map((d) => [d, { users: 0, fresh: 0, opens: 0 }]));
+  for (const r of rows) {
+    if (!byDay[r.day]) continue;
+    if (r.name === 'day') byDay[r.day].users += r.n;
+    if (r.name === 'new') byDay[r.day].fresh += r.n;
+    if (r.name === 'open') byDay[r.day].opens += r.n;
   }
-  const day = today();
-  const dev = (req.headers.get('X-Testriq-Device') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 48);
-  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
-  const checks = [];
-  if (L.device && dev.length >= 8) checks.push(['d:' + dev, L.device]);
-  if (L.ip) checks.push(['i:' + ip, L.ip]);
-  if (AI_KINDS.has(kind)) checks.push(['all', Number(env.DAILY_AI_CAP) || 3000]);
-  const up = 'INSERT INTO usage (day, who, kind, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, who, kind) DO UPDATE SET n = n + 1 RETURNING n';
-  let res;
-  try {
-    res = await DB.batch(checks.map(([who]) => DB.prepare(up).bind(day, who, who === 'all' ? 'ai' : kind)));
-  } catch (e) {
-    console.log('usage count failed, letting the request through:', e.message);
-    return; // a database hiccup should never stop a student's marking
-  }
-  if (Math.random() < 0.01) await DB.prepare('DELETE FROM usage WHERE day < ?').bind(day).run().catch(() => {});
-  checks.forEach(([who, max], i) => {
-    const n = res[i]?.results?.[0]?.n || 0;
-    if (n <= max) return;
-    const what = { judge: 'speaking marks', voice: 'voice marks', transcribe: 'speech-to-text answers', writing: 'writing marks', weekly: 'weekly reports', followup: 'examiner questions', speak: 'examiner voice lines', sync: 'syncs' }[kind] || 'attempts';
-    const msg =
-      who === 'all'
-        ? "Testriq's AI examiner has reached today's limit. The on-device estimate is shown — try AI marking again tomorrow."
-        : `You've reached today's limit of ${max} AI ${what}. It resets at midnight (GMT). The on-device estimate is shown for now.`;
-    throw Object.assign(new Error(kind === 'signup' || kind === 'login' || kind === 'reset' || kind === 'google' ? 'Too many attempts from this network today. Please try again tomorrow.' : msg), {
-      status: 429,
-      code: 'DAILY_LIMIT',
-      limit: true,
-    });
+  const group = (name) => {
+    const m = new Map();
+    rows.filter((r) => inRange(r) && r.name === name).forEach((r) => m.set(r.detail, (m.get(r.detail) || 0) + r.n));
+    return [...m].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
+  };
+  const tests = new Map();
+  rows.filter((r) => inRange(r) && (r.name === 'start' || r.name === 'finish')).forEach((r) => {
+    const t = tests.get(r.detail) || { start: 0, finish: 0 };
+    t[r.name] += r.n;
+    tests.set(r.detail, t);
   });
+  const testRows = [...tests].sort((a, b) => b[1].start - a[1].start || a[0].localeCompare(b[0]));
+  const countries = group('country');
+  const topCountries = countries.slice(0, 8);
+  const rest = countries.slice(8).reduce((a, r) => a + r.n, 0);
+  if (rest) topCountries.push({ detail: 'other', n: rest });
+  const tile = (label, v, note, lead) => `<div class="tile${lead ? ' lead' : ''}"><span class="muted small">${label}</span><b>${fmt(v)}</b>${note ? `<span class="muted small">${note}</span>` : ''}</div>`;
+  const any = rows.length > 0;
+  const nonce = randomHex(12);
+  const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
+<nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
+<section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
+${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
+<section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
+<p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
+${dailyChart(days, byDay)}
+<details><summary>See the numbers</summary><table><thead><tr><th>Day</th><th class="n">Users</th><th class="n">New</th><th class="n">App opens</th></tr></thead><tbody>${days.slice().reverse().map((d) => `<tr><td>${esc(dateLabel(d, true))}</td><td class="n">${fmt(byDay[d].users)}</td><td class="n">${fmt(byDay[d].fresh)}</td><td class="n">${fmt(byDay[d].opens)}</td></tr>`).join('')}</tbody></table></details></section>
+<section class="card" aria-labelledby="tests-h"><h2 id="tests-h">Tests</h2><p class="muted small">Started and finished in the last ${range} days.</p>
+${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Started</th><th class="n">Finished</th></tr></thead><tbody>${testRows.map(([k, t]) => `<tr><td>${esc(k.replace('-', ' '))}</td><td class="n">${fmt(t.start)}</td><td class="n">${fmt(t.finish)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No tests counted yet.</p>'}</section>
+<div class="grid">
+<section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
+<section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
+<h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
+</div>
+<p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
+  return { html: statsShell(body, nonce), nonce };
 }
-const ACCOUNT_KIND = { 'account.signup': 'signup', 'account.login': 'login', 'account.resetRequest': 'reset', 'account.resetConfirm': 'login', 'account.google': 'google', 'account.pull': 'sync', 'account.push': 'sync' };
+async function statsPage(req, env) {
+  const url = new URL(req.url);
+  const page = (html, status = 200, extra = {}, nonce = '') =>
+    new Response(html, {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex',
+        'Referrer-Policy': 'same-origin',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        ...extra,
+      },
+    });
+  const note = (title, text) => statsShell(`<header><h1>Testriq stats</h1></header><div class="card"><h2>${esc(title)}</h2><p class="muted">${text}</p></div>`);
+  if (!env.STATS_KEY) return page(note('Choose a stats password first', 'In Cloudflare, open Workers &amp; Pages, then <b>testriq</b>, then Settings, then Variables and Secrets. Add a <b>Secret</b> named <b>STATS_KEY</b> with a long password only you know, save it, then open this page again.'));
+  if (!env.DB) return page(note('Cloud accounts are off', 'The stats are kept in the same database as Testriq accounts. Connect the database (step 4 in SETUP.md) first.'));
+  const clear = `${STATS_COOKIE}=; Path=/stats; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+  if (url.searchParams.has('logout')) return page(statsLogin(), 200, { 'Set-Cookie': clear });
+  if (req.method === 'POST') {
+    // a sign-in form posted from another site is refused (some browsers send "null" for this page's own form)
+    const origin = req.headers.get('Origin');
+    if (origin && origin !== 'null' && origin !== url.origin) return page(statsLogin('Please try again.'), 403);
+    try {
+      await limit(env, req, 'statsLogin');
+    } catch {
+      return page(statsLogin('Too many tries from this network today. Try again tomorrow.'), 429);
+    }
+    const form = await req.formData().catch(() => null);
+    const key = form ? String(form.get('key') || '') : '';
+    if (!sameText(await sha256(key), await sha256(env.STATS_KEY))) return page(statsLogin('That password is not right.'), 401);
+    const exp = Date.now() + 30 * 864e5;
+    return new Response(null, { status: 303, headers: { Location: '/stats', 'Cache-Control': 'no-store', 'Set-Cookie': `${STATS_COOKIE}=${await statsPass(env, exp)}; Path=/stats; Max-Age=${30 * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+  }
+  if (req.method !== 'GET') return page(statsLogin(), 405);
+  if (!(await statsSignedIn(req, env))) return page(statsLogin());
+  const { html, nonce } = await statsDashboard(env, url);
+  return page(html, 200, {}, nonce);
+}
 
 /* ---------------------------------------------------------------- router */
 export default {
   async fetch(req, env, ctx) {
+    // the owner's stats page is a page of its own, opened in a browser, not an app request
+    if (new URL(req.url).pathname.replace(/\/+$/, '') === '/stats') return statsPage(req, env);
     const origin = req.headers.get('Origin') || '';
     const allowed = [...DEFAULT_ORIGINS, ...(env.ALLOWED || '').split(',').map((x) => x.trim()).filter(Boolean)];
     const ok = !origin || allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
@@ -114,7 +157,7 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.6',
+          version: '1.0.8',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,
@@ -123,6 +166,7 @@ export default {
           reset: !!(env.DB && env.BREVO_KEY && env.MAIL_FROM),
           google: !!(env.DB && env.GOOGLE_CLIENT_ID),
           limits: !!env.DB,
+          stats: !!env.DB,
           models: modelCache.list ? modelCache.list.filter(usable).slice(0, 12) : SCORING_MODELS,
           check: 'Add ?check=1 to this address to test the AI examiner.',
         },
@@ -164,6 +208,10 @@ export default {
         if (ACCOUNT_KIND[b.action]) await limit(env, req, ACCOUNT_KIND[b.action]);
         return json(await account(b.action, b, env), 200, cors);
       }
+      if (b.action === 'stats') {
+        await limit(env, req, 'stats');
+        return json(await usageCounts(b, req, env), 200, cors);
+      }
       const KIND = { ping: 'followup', followup: 'followup', judge: 'judge', writing: 'writing', weekly: 'weekly' };
       if (KIND[b.action]) await limit(env, req, KIND[b.action]);
       switch (b.action) {
@@ -192,3 +240,4 @@ export default {
 };
 
 // ===== end of PART 7 of 7 — the whole worker is in. Tap Deploy. =====
+
