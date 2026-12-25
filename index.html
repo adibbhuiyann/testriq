@@ -2227,7 +2227,7 @@ function renderLobby(a){const ex=examinerFor(a.examinerId),ielts=a.test.exam==='
 function renderLive(a){const ex=examinerFor(a.examinerId),ielts=a.test.exam==='IELTS';
  $('#modalBody').innerHTML=topbar()+`<div class="live"><div class="live-head"><span class="tag" id="livePart"></span><span class="qtimer" id="qTimer"></span></div><div class="progress"><span id="liveBar" style="width:0"></span></div><div class="live-ex"><div class="live-av" id="liveAv">${esc(ex.initials)}</div><div><b>${esc(ex.name)}</b><span class="muted">${ielts?'IELTS examiner · judging live':'PTE speaking coach'}</span></div><span class="tq-wave ex" aria-hidden="true">${'<i></i>'.repeat(7)}</span></div>${ielts?`<div class="lj" id="liveJudge" ${state.liveJudge===false?'hidden':''} aria-live="polite"><div class="lj-top"><div class="lj-band"><small>Live band</small><b id="ljBand">—</b></div><div class="lj-bars">${[['fc','Fluency'],['lr','Vocabulary'],['gr','Grammar'],['pr','Pronunciation']].map(([k,l])=>`<span data-k="${k}"><em>${l}</em><i style="--v:0"></i><b>–</b></span>`).join('')}</div></div><p class="lj-tip info" id="ljTip">Speak naturally. ${esc(ex.name)} judges every answer as you go.</p></div>`:''}<div class="live-stage"><div id="cueCard" class="cue" hidden></div><div class="question examiner-subtitles live-caption" id="examinerCaption" aria-live="off"></div></div><p class="status" id="voiceStatus" role="status"></p><div class="live-transcript" id="liveText"></div><div id="typeBox" class="typebox" hidden><textarea id="typeAns" placeholder="Type your answer here…"></textarea><button class="btn primary" id="typeSend">Send answer</button></div><div class="live-mic"><span class="tq-wave you" aria-hidden="true">${'<i></i>'.repeat(11)}</span><button class="micbtn" id="liveMic" aria-label="Microphone">${MIC}</button><span id="micLabel" class="muted"></span></div></div>`;
  $('#liveMic').onclick=()=>micTap(a)}
-const setStatus=m=>{const e=$('#voiceStatus');if(e)e.textContent=m||''};
+const setStatus=(m,warn)=>{const e=$('#voiceStatus');if(e){e.textContent=m||'';e.classList.toggle('live-warn',!!warn)}};
 function setMic(mode,label){const b=$('#liveMic');if(!b)return;b.className='micbtn '+mode;const l=$('#micLabel');if(l)l.textContent=label||''}
 function level(db){const v=Math.max(0,Math.min(1,(db+2)/12)).toFixed(2),b=$('#liveMic'),L=$('.live');if(b)b.style.setProperty('--lv',v);if(L){L.style.setProperty('--lv',v);L.classList.add('lv')}}
 
@@ -2242,23 +2242,36 @@ async function ensureMic(a){const L=a.live;L.blocked=false;
  }catch(e){L.blocked=e.message!=='offline';L.typed=true}
  if(L.typed){setMic(L.blocked?'blocked':'off',L.blocked?'Microphone blocked. Tap to allow, or type your answers.':native()?'Speech-to-text needs the internet and the Testriq server. Type your answers.':'Speech recognition is unavailable here. Type your answers.')}
  return !L.typed}
-async function micTap(a){const L=a.live;if(!L||L.stage!=='run')return;if(L.blocked){const ok=await ensureMic(a);if(ok)setStatus('Microphone allowed. I will listen from the next question.');return}if(L.finish)L.finish()}
-// cb.session(text, confidences), cb.commit(), cb.fail()
+async function micTap(a){const L=a.live;if(!L||L.stage!=='run')return;if(L.blocked){L.asking=true;const ok=await ensureMic(a);L.asking=false;if(ok)setStatus('Microphone allowed. I will listen from the next question.');return}if(L.finish)L.finish()}
+// cb.session(text, confidences), cb.commit(), cb.fail(why), cb.trouble('net'|'mic'), cb.back()
+// A lost connection or a speech service that stopped is not silence: the answer is told about it, and listening
+// starts again after a pause that grows, up to four seconds. Codes are Android's SpeechRecognizer errors and the browser's.
+const REC_NET=/^(1|2|4|10|11|network)$/,REC_QUIET=/^(6|7|no-speech)$/,REC_LANG=/^(12|13|language-not-supported)$/;
+function recHealth(cb,quiet){let bad=0,t=null,guess=0,flaps=0;const H={
+  ok(){clearTimeout(t);bad=flaps=guess=0;cb.back&&cb.back()},
+  // a session that stays open is probably back; one that keeps dropping has to stay open longer each time
+  ready(){clearTimeout(t);if(bad)t=setTimeout(()=>{bad=0;guess=Date.now();cb.back&&cb.back(true)},2500+Math.min(flaps,3)*3000)},
+  err(code){clearTimeout(t);if(REC_QUIET.test(code)){H.ok();return quiet}if(guess&&Date.now()-guess<20000)flaps++;guess=0;bad++;const net=REC_NET.test(code)||navigator.onLine===false;if((net||bad>2)&&cb.trouble)cb.trouble(net?'net':'mic');return Math.min(4000,300*2**(bad-1))},
+  stop(){clearTimeout(t)}};return H}
 function startRec(cb){
- if(native()){let on=true;
+ if(native()){let on=true;const H=recHealth(cb,300);
   window.testriqListenEvent=(type,text,conf)=>{if(!on)return;
-   if(type==='partial')cb.session(text);
-   else if(type==='final'){cb.session(text,conf!=null&&conf>0?[+conf]:undefined);cb.commit()}
+   if(type==='partial'){H.ok();cb.session(text)}
+   else if(type==='final'){H.ok();cb.session(text,conf!=null&&conf>0?[+conf]:undefined);cb.commit()}
    else if(type==='rms')level(+text);
    else if(type==='voice')cb.voice&&cb.voice();
-   else if(type==='end'||type==='error'){cb.commit();if(type==='error'&&(text==='9'||text==='unavailable')){on=false;cb.fail&&cb.fail(text);return}setTimeout(()=>{if(on)try{window.TestriqSpeech.listen()}catch{}},type==='error'?300:60)}};
+   else if(type==='ready')H.ready();
+   else if(type==='end'||type==='error'){cb.commit();let wait=60;
+    if(type==='error'){const lang=REC_LANG.test(text);if(text==='9'||text==='unavailable'||lang){on=false;H.stop();cb.fail&&cb.fail(lang?'language':text);return}wait=H.err(text)}
+    setTimeout(()=>{if(on)try{window.TestriqSpeech.listen()}catch{}},wait)}};
   try{window.TestriqSpeech.listen()}catch{return null}
-  return()=>{on=false;try{window.TestriqSpeech.stopListening()}catch{}}}
- if(WSR){let on=true,r=null;const go=()=>{if(!on)return;r=new WSR();r.lang='en-GB';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
-   r.onresult=e=>{const res=Array.from(e.results);cb.session(res.map(x=>x[0].transcript).join(' '),res.filter(x=>x.isFinal&&x[0].confidence>0).map(x=>x[0].confidence))};
-   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){on=false;cb.fail&&cb.fail()}};
-   r.onend=()=>{cb.commit();if(on)setTimeout(go,60)};try{r.start()}catch{}};
-  go();return()=>{on=false;try{r&&(r.onend=null,r.abort())}catch{}}}
+  return()=>{on=false;H.stop();try{window.TestriqSpeech.stopListening()}catch{}}}
+ if(WSR){let on=true,r=null,wait=60;const H=recHealth(cb,60),go=()=>{if(!on)return;r=new WSR();r.lang='en-GB';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+   r.onstart=()=>H.ready();
+   r.onresult=e=>{H.ok();const res=Array.from(e.results);cb.session(res.map(x=>x[0].transcript).join(' '),res.filter(x=>x.isFinal&&x[0].confidence>0).map(x=>x[0].confidence))};
+   r.onerror=e=>{const lang=REC_LANG.test(e.error);if(e.error==='not-allowed'||e.error==='service-not-allowed'||lang){on=false;H.stop();cb.fail&&cb.fail(lang?'language':undefined)}else if(e.error!=='aborted')wait=H.err(e.error)};
+   r.onend=()=>{cb.commit();if(on)setTimeout(go,wait);wait=60};try{r.start()}catch{}};
+  go();return()=>{on=false;H.stop();try{r&&(r.onend=null,r.abort())}catch{}}}
  return null}
 
 /* ---------- examiner voice ---------- */
@@ -2270,11 +2283,25 @@ function examinerSay(a,text,opt={}){return new Promise(res=>{const av=$('#liveAv
 
 /* ---------- running the interview ---------- */
 async function beginLive(a){a.live={stage:'run',tok:(a.live.tok||0)+1,turns:plan(a),i:0,log:[],fu:{},fuN:0,mem:[],asked:new Set(),prefix:'',paused:false,typed:false,blocked:false};a.turns=[];a.response='';renderLive(a);setMic('off','Asking for microphone access…');setStatus('Allow the microphone when your phone asks.');await ensureMic(a);if(active!==a)return;if(window.TQRec&&!a.live.typed){try{await TQRec.begin(a)}catch{}if(active!==a)return}
- a.live.pause=()=>{const L=a.live;L.paused=true;L.tok++;stopExaminerVoice();if(L.stopRec)L.stopRec();setMic('off','Paused')};
- a.live.resume=()=>{const L=a.live;L.paused=false;if(L.stage==='think')finishLive(a,++L.tok,true);else runFrom(a,L.i)};runFrom(a,0)}
-async function runFrom(a,i){const L=a.live,tok=++L.tok;
- for(;i<L.turns.length;i++){const tr=adaptTurn(L,L.turns[i]);L.i=i;const prefix=L.prefix;L.prefix='';
-  const res=await doTurn(a,tr,tok,i,prefix);if(!alive(a,tok))return;
+ a.live.pause=()=>{const L=a.live;L.paused=true;L.tok++;stopExaminerVoice();if(L.finish)L.finish();else if(L.stopRec)L.stopRec();setMic('off','Paused')};
+ a.live.resume=()=>{const L=a.live;L.paused=false;if(L.stage==='think')finishLive(a,++L.tok,true);else runFrom(a,L.i,true)};runFrom(a,0)}
+/* A call, another app or a locked screen pauses the test. Coming back asks the same question again.
+   The Android app reports it (MainActivity.onPause/onResume); browsers do through visibilitychange. */
+window.tqLiveAway=()=>{const a=active,L=a&&a.live;if(!L||L.stage!=='run'||!L.pause||L.asking)return;
+ if(L.paused){if(L.backT){clearTimeout(L.backT);L.backT=0;L.away=true}return}
+ L.pause();L.away=true};
+window.tqLiveBack=()=>{const a=active,L=a&&a.live;if(!L||!L.away||document.hidden)return;L.away=false;
+ setStatus('Welcome back. Your examiner will carry on from the same question.');
+ L.backT=setTimeout(()=>{L.backT=0;const qc=$('#quitConfirm');if(active===a&&L.paused&&(!qc||qc.hidden))L.resume()},1400)};
+document.addEventListener('visibilitychange',()=>document.hidden?tqLiveAway():tqLiveBack());
+async function runFrom(a,i,back){const L=a.live,tok=++L.tok,now=back&&L.now&&L.now.i===i?L.now:null;let again=null;
+ if(now){const said={...now.tr,say:String(now.tr.say).replace(/^Thank you\.\s*/,'')};
+  if(L.doneI!==i){again=said;L.prefix=i?'Let me ask that again.':''}
+  else{// the scripted question was already answered: only an open follow-up is asked again
+   if(now.tr.isFu&&!now.done){const r=await doTurn(a,said,tok,i,'Let me ask that again.');if(!alive(a,tok))return;if(r.text)rememberAnswer(a,{...L.turns[i],q:now.tr.q,isFu:true},r.text,i)}
+   i++}}
+ for(;i<L.turns.length;i++){const tr=again||adaptTurn(L,L.turns[i]);again=null;L.i=i;const prefix=L.prefix;L.prefix='';
+  const res=await doTurn(a,tr,tok,i,prefix);if(!alive(a,tok))return;L.doneI=i;
   if(res.text&&tr.kind==='long'&&!L.mem.length){const k=keyPhrase(res.text);if(k)L.mem.push(k)}
   if(res.text)rememberAnswer(a,tr,res.text,i);
   let asked=false;
@@ -2456,38 +2483,48 @@ function setPart(a,tr,i){const L=a.live;a.plannedIndex=tr.part;const p=$('#liveP
  if(cue){if(card){cue.hidden=false;cue.innerHTML=`<b>${tr.kind==='long'?'Your topic':tr.kind==='rts'?'The situation':'Read this aloud'}</b><p>${esc(tr.q)}</p>`}else cue.hidden=true}
  if(cap){cap.textContent='';cap.hidden=card;if(tr.hint){cap.hidden=false;cap.textContent=tr.hint;cap.classList.add('hintcap')}else{cap.classList.remove('hintcap');if(!spokenSubtitles()&&tr.kind==='qa')cap.textContent=tr.q}}
  const lt=$('#liveText');if(lt)lt.textContent='';const tb=$('#typeBox');if(tb)tb.hidden=true;const qt=$('#qTimer');if(qt)qt.textContent=''}
-async function doTurn(a,tr,tok,i,prefix){const L=a.live,out={text:'',sec:0};setPart(a,tr,i);
+async function doTurn(a,tr,tok,i,prefix){const L=a.live,out={text:'',sec:0},now=L.now={tr,i,done:false};setPart(a,tr,i);
  const label=isPTE(a)&&tr.label?tr.label+': ':'',content=tr.q,last=a.turns[a.turns.length-1];
  if(!(last&&last.role==='assistant'&&last.content===label+content))a.turns.push({role:'assistant',content:label+content,examinerId:a.examinerId,source:tr.isFu?(a.lastSource||'offline'):undefined});a.lastSource=null;
  setMic('off','Examiner speaking');await examinerSay(a,(prefix?prefix+' ':'')+tr.say,{fallback:!!tr.hint});if(!alive(a,tok))return out;
  if(tr.hint&&$('#examinerCaption'))$('#examinerCaption').textContent=tr.hint;
  if(tr.prep){const qt=$('#qTimer');for(let s=tr.prep;s>0;s--){if(!alive(a,tok))return out;if(qt)qt.textContent=(tr.kind==='read'?'Read · ':'Prepare · ')+fmt(s);setStatus(tr.kind==='long'?'Preparation time. Plan your talk and make a few notes.':tr.kind==='read'?'Read the text silently.':tr.kind==='retell'?'Get ready to retell the main points.':'Plan what you will say.');if(s<=3&&state.ticks)tone(1000,.04,.08);await sleep(1000)}
   if(state.ticks)bell();if(qt)qt.textContent='';await examinerSay(a,tr.go||'Please start speaking now.');if(!alive(a,tok))return out}
- const r=await listenAnswer(a,tr,tok);if(!alive(a,tok))return out;
- a.turns.push({role:'user',content:r.text||'(No answer)'});L.log.push({tr,text:r.text,sec:L.typed?0:r.sec,conf:L.typed?[]:r.conf,typed:!!L.typed,lat:L.typed?null:r.lat,pauses:L.typed?null:r.pauses,longest:L.typed?null:r.longest});liveJudge(a);
+ const r=await listenAnswer(a,tr,tok);if(!alive(a,tok))return out;now.done=true;const ty=!!(L.typed||r.typed);
+ a.turns.push({role:'user',content:r.text||'(No answer)'});L.log.push({tr,text:r.text,sec:ty?0:r.sec,conf:ty?[]:r.conf,typed:ty,lat:ty?null:r.lat,pauses:ty?null:r.pauses,longest:ty?null:r.longest});liveJudge(a);
  if(!r.text&&!isPTE(a))L.prefix='That is all right. Let us move on.';
  return r}
 function listenAnswer(a,tr,tok){return new Promise(res=>{const L=a.live,mx=tr.max*1000,noSp={long:20000,read:12000,repeat:7000,asq:6000,retell:12000,rts:12000}[tr.kind]||12000;
- let base='',cur='',lastFull='',first=0,last=0,done=false,stop=null,iv=null,baseConf=[],curConf=[],pauses=0,longest=0,vad=false;const start=Date.now();
- const full=()=>(L.typed?($('#typeAns')?$('#typeAns').value:''):(base+' '+cur)).replace(/\s+/g,' ').trim();
+ let base='',cur='',lastFull='',first=0,last=0,done=false,stop=null,iv=null,baseConf=[],curConf=[],pauses=0,longest=0,vad=false,down=0,why='',grace=0,drops=0,offered=false,byHand=false,start=Date.now(),tick=start;
+ const full=()=>(L.typed||byHand?($('#typeAns')?$('#typeAns').value:''):(base+' '+cur)).replace(/\s+/g,' ').trim();
  // Adaptive end-of-answer detection: wait longer for short, unfinished answers.
  const silence=()=>{const n=W(lastFull).length;if(tr.silence)return n<3?tr.silence+1200:tr.silence;return n<4?3400:n<12?2600:2100};
  const fin=()=>{if(done)return;done=true;clearInterval(iv);
   // The Windows app writes speech down on the server, a moment after it is spoken: wait for the last words.
-  const SB=window.TestriqSpeech,wait=!L.typed&&stop&&native()&&typeof SB.flush==='function'&&SB.busy&&SB.busy();
-  const end=()=>{if(stop)stop();if(window.TQRec)TQRec.stopTurn(full());L.stopRec=null;L.finish=null;setMic('off','');const tb=$('#typeBox');if(tb&&L.typed)tb.hidden=true;const qt=$('#qTimer');if(qt)qt.textContent='';res({text:full(),sec:first?Math.max(0,(last-first)/1000+.6):0,conf:[...baseConf,...curConf],lat:first?(first-start)/1000:null,pauses,longest:longest/1000})};
+  const SB=window.TestriqSpeech,wait=alive(a,tok)&&!L.typed&&stop&&native()&&typeof SB.flush==='function'&&SB.busy&&SB.busy();
+  const end=()=>{L.held=false;if(stop)stop();if(window.TQRec)TQRec.stopTurn(alive(a,tok)&&!byHand?full():'');L.stopRec=null;L.finish=null;setMic('off','');const tb=$('#typeBox');if(tb)tb.hidden=true;const qt=$('#qTimer');if(qt)qt.textContent='';res({text:full(),typed:byHand,sec:first?Math.max(0,(last-first)/1000+.6):0,conf:[...baseConf,...curConf],lat:first?(first-start)/1000:null,pauses,longest:longest/1000})};
   if(wait){setMic('off','Writing down your answer…');setStatus('Writing down your last words…');SB.flush(7000).then(end,end)}else end()};
  L.finish=fin;
  const heard=now=>{if(first&&now-last>1800){pauses++;longest=Math.max(longest,now-last)}last=now;first=first||last};
  // With voice events (the Windows app) timing follows the voice itself; the words arrive a moment later.
  const mark=()=>{const f=full();if(f&&f!==lastFull){if(!vad)heard(Date.now());lastFull=f;const lt=$('#liveText');if(lt)lt.textContent=f}};
  const typed=()=>{const tb=$('#typeBox');if(tb)tb.hidden=false;const ta=$('#typeAns');if(ta){ta.value=lastFull||'';ta.oninput=mark;setTimeout(()=>ta.focus(),50)}const ts=$('#typeSend');if(ts)ts.onclick=fin;setStatus('Your turn. Type your answer, then tap Send.');setMic(L.blocked?'blocked':'off',L.blocked?'Microphone blocked. Tap to allow.':'Type your answer')};
+ // Weak internet: the clock stops, the words so far stay, and typing is offered if it lasts. The question is never skipped.
+ const listening=()=>setMic('listen','Listening · tap when you finish');
+ const trouble=kind=>{if(done||byHand)return;if(!down){down=Date.now();drops++}why=kind;setMic('off',lastFull?'Reconnecting. Tap to finish with these words':'Reconnecting. Tap to skip this question');
+  if(!offered)setStatus((kind==='net'?'Weak internet. Reconnecting…':'The microphone stopped. Starting it again…')+(lastFull?' Your words are kept.':''),true)};
+ const back=guess=>{if(!down||done||byHand)return;down=0;grace=Date.now()+4000;if(!guess)L.weak=false;if(offered){offered=false;const tb=$('#typeBox');if(tb)tb.hidden=true}
+  setStatus((why==='net'?'Connected again.':'Listening again.')+(lastFull?' Please carry on.':' Speak now.'));listening()};
+ const hand=()=>{if(byHand||done)return;byHand=true;down=0;if(stop)stop();stop=null;L.stopRec=null;setMic('off','Type your answer');setStatus('Type your answer, then tap Send. The clock is stopped.')};
+ const offer=()=>{if(offered)return;offered=L.weak=true;const tb=$('#typeBox'),ta=$('#typeAns'),ts=$('#typeSend');if(ta){ta.value=lastFull||'';ta.onfocus=hand;ta.oninput=()=>{hand();mark()}}if(ts)ts.onclick=()=>{hand();fin()};if(tb)tb.hidden=false;setStatus('Still reconnecting. Wait a moment, or type your answer below.',true)};
  if(L.typed)typed();
- else{if(window.TQRec)TQRec.startTurn(a,tr,L.i);stop=startRec({session:(t,c)=>{cur=t;if(c)curConf=c;mark()},voice:()=>{vad=true;heard(Date.now())},commit:()=>{if(cur){base=(base+' '+cur).trim();cur=''}baseConf.push(...curConf);curConf=[]},fail:why=>{L.blocked=why!=='unavailable';L.typed=true;if(stop)stop();stop=null;L.stopRec=null;typed();if(!L.blocked)setStatus('Speech-to-text is not available right now. Type your answer, then tap Send.')}});L.stopRec=stop;
-  if(!stop){if(window.TQRec)TQRec.stopTurn('');L.typed=true;typed()}else{setStatus(tr.kind==='repeat'?'Repeat the sentence now.':tr.kind==='asq'?'Answer now.':'Your turn. Speak now, and I will continue when you stop.');setMic('listen','Listening · tap when you finish')}}
- iv=setInterval(()=>{if(!alive(a,tok)){fin();return}const now=Date.now(),el=now-start,qt=$('#qTimer');if(qt)qt.textContent=fmt(Math.max(0,Math.ceil((mx-el)/1000)));
+ else{if(window.TQRec)TQRec.startTurn(a,tr,L.i);stop=startRec({session:(t,c)=>{cur=t;if(c)curConf=c;mark()},voice:()=>{vad=true;heard(Date.now())},commit:()=>{if(cur){base=(base+' '+cur).trim();cur=''}baseConf.push(...curConf);curConf=[]},trouble,back,fail:why=>{down=0;L.blocked=why!=='unavailable'&&why!=='language';L.typed=true;if(stop)stop();stop=null;L.stopRec=null;typed();if(!L.blocked)setStatus('Speech-to-text is not available right now. Type your answer, then tap Send.')}});L.stopRec=stop;
+  if(!stop){if(window.TQRec)TQRec.stopTurn('');L.typed=true;typed()}else{setStatus(tr.kind==='repeat'?'Repeat the sentence now.':tr.kind==='asq'?'Answer now.':'Your turn. Speak now, and I will continue when you stop.');if(!down)listening()}}
+ iv=setInterval(()=>{if(!alive(a,tok)){fin();return}const now=Date.now(),qt=$('#qTimer'),dt=now-tick;tick=now;L.held=!!(down||byHand);
+  if(L.held){start+=dt;if(first){first+=dt;last+=dt}if(down&&now-down>(L.weak||drops>1?1200:5000))offer();if(qt)qt.textContent='Clock stopped';return}
+  const el=now-start;if(qt)qt.textContent=fmt(Math.max(0,Math.ceil((mx-el)/1000)));
   if(el>=mx-5000&&el<mx&&state.ticks&&Math.round(el/250)%4===0)tone(1000,.03,.06);
-  if(el>=mx)fin();else if(!L.typed){if(first&&now-last>silence())fin();else if(!first&&el>noSp)fin();else if(!first&&el>6000)setStatus('Take your time. Speak when you are ready.')}},200)})}
+  if(el>=mx)fin();else if(!L.typed){if(first&&now-last>silence()&&now>grace)fin();else if(!first&&el>noSp&&now>grace)fin();else if(!first&&el>6000&&now>grace)setStatus('Take your time. Speak when you are ready.')}},200)})}
 
 /* ---------- live judge: updates the band after every answer ---------- */
 function liveJudge(a){const L=a.live;if(!L||isPTE(a)||!window.TQJudge)return;let r;try{r=TQJudge.assess(L.log,{minWords:18})}catch(e){return}(L.trail=L.trail||[]).push(r.overall);
@@ -3901,6 +3938,7 @@ window.addResult=function(r){const a=active;r.clips=a.clips||[];if(r.skill==='Sp
  if(a.bundle){const b=a.bundle,p=state.drafts[b.id]||{done:{}};p.done=p.done||{};p.done[a.test.id]=row.id;state.drafts[b.id]=p}
  delete state.drafts[a.test.id];a.completed=true;save();clearInterval(clock);clock=null;stopRecognition();stopExaminerVoice();if(window.tqAfterResult)tqAfterResult(row)};
 function tick(){const a=active;if(!a||a.completed||a.sec)return;const t=a.test;if(!document.hidden){a.elapsed=(a.elapsed||0)+1;if(t.questions&&a.wall)a.wall[a.index]=(a.wall[a.index]||0)+1}if(t.questions)return qTick();
+ if(a.live&&(a.live.paused||a.live.held))return;
  a.seconds=Math.max(0,a.seconds-1);const el=$('#timer');if(el){el.textContent=fmt(a.seconds);el.classList.toggle('warn',a.seconds<=60)}
  if(state.ticks&&a.seconds>0&&a.seconds<=10&&t.mode!=='speaking')tone(1000,.04,.08);
  if(a.seconds===0&&!a.timeUpShown){a.timeUpShown=true;if(state.ticks)bell();notify(t.mode==='writing'?'Time is up. Finish your sentence, then submit for feedback.':'Suggested time is up. You can continue or finish.')}
@@ -4667,7 +4705,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
   }
   // Examiner 1 is now Sajid Shahriar (id "sajid"); carry over the old saved choice.
   if (state.examinerId === "adib" || !state.examinerId) state.examinerId = "sajid";
-  const freshState = () => ({ ...defaults, results: [], drafts: {}, weekly: [], goalPlan: null });
+  const freshState = () => ({ ...defaults, results: [], drafts: {}, weekly: [], goalPlan: null, nowBand: null });
 
   /* ------------------------------------------------------------ apply / save wrappers */
   const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
@@ -5412,7 +5450,7 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
       [...(remote.weekly || []), ...(state.weekly || [])].forEach((w) => w && wk.set(w.week + "|" + w.start, w));
       state.weekly = [...wk.values()].sort((a, b) => String(b.start).localeCompare(String(a.start)));
       if (remote.goalPlan && (!state.goalPlan || (remote.goalPlan.week || 0) >= (state.goalPlan.week || 0))) state.goalPlan = remote.goalPlan;
-      for (const k of ["name", "nickname", "photo", "examinerId", "goal", "examDate"])
+      for (const k of ["name", "nickname", "photo", "examinerId", "goal", "examDate", "nowBand"])
         if (remote[k] && (!state[k] || state[k] === defaults[k])) state[k] = remote[k];
       baseSave();
     },
@@ -5462,12 +5500,12 @@ ${google || facebook ? `<div class="wl-or"><span>or</span></div>` : ""}
       const up = view === "signup";
       wlCard.innerHTML = `<div class="wl-form-wrap"><div class="wl-tabs" role="tablist"><button role="tab" class="${up ? "" : "on"}" data-wl="signin" aria-selected="${!up}">Log in</button><button role="tab" class="${up ? "on" : ""}" data-wl="signup" aria-selected="${up}">Create account</button><i class="wl-tab-ink ${up ? "right" : ""}"></i></div>
 <form id="wlForm" novalidate>
-${up ? `<label class="wl-field"><span>Full name</span><input name="name" autocomplete="name" maxlength="40" placeholder="e.g. Sajid Shahriar" required></label>` : ""}
-<label class="wl-field"><span>Email address</span><input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required></label>
-<label class="wl-field"><span>Password</span><span class="wl-pass"><input name="password" type="password" minlength="6" autocomplete="${up ? "new-password" : "current-password"}" placeholder="${up ? "At least 6 characters" : "Your password"}" required><button type="button" class="wl-eye" aria-label="Show password">Show</button></span></label>
+${up ? `<label class="wl-field"><span>Full name</span><input name="name" autocomplete="name" enterkeyhint="next" maxlength="40" placeholder="e.g. Sajid Shahriar" required></label>` : ""}
+<label class="wl-field"><span>Email address</span><input name="email" type="email" inputmode="email" autocomplete="email" enterkeyhint="next" placeholder="you@example.com" required></label>
+<label class="wl-field"><span>Password</span><span class="wl-pass"><input name="password" type="password" minlength="6" autocomplete="${up ? "new-password" : "current-password"}" enterkeyhint="${up ? "done" : "go"}" placeholder="${up ? "At least 6 characters" : "Your password"}" required><button type="button" class="wl-eye" aria-label="Show password">Show</button></span></label>
 ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">Forgot password?</button>`}
 <p class="wl-msg" id="wlMsg" role="alert"></p>
-<button class="wl-btn wl-primary" type="submit"><span>${up ? "Create my account" : "Log in"}</span></button>
+<button class="wl-btn wl-primary" type="${up ? "button" : "submit"}" id="wlGo"><span>${up ? "Create my account" : "Log in"}</span></button>
 </form>${authNote()}<button class="wl-link" data-wl="choose">← Other ways to continue</button></div>`;
       bindForm(up);
     } else if (view === "reset") {
@@ -5546,8 +5584,7 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
       i.type = i.type === "password" ? "text" : "password";
       e.target.textContent = i.type === "password" ? "Show" : "Hide";
     };
-    f.onsubmit = async (e) => {
-      e.preventDefault();
+    const send = async () => {
       const name = up ? f.name.value.trim() : "",
         email = f.email.value.trim(),
         pw = f.password.value;
@@ -5555,7 +5592,8 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
       if (up && !name) return (msg.textContent = "Please enter your name.");
       if (!/^\S+@\S+\.\S+$/.test(email)) return (msg.textContent = "Enter a valid email address.");
       if (pw.length < 6) return (msg.textContent = "Your password needs at least 6 characters.");
-      const btn = f.querySelector('[type="submit"]');
+      const btn = $("#wlGo");
+      if (btn.disabled) return;
       btn.disabled = true;
       btn.classList.add("loading");
       msg.textContent = "";
@@ -5573,6 +5611,24 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
         btn.classList.remove("loading");
       }
     };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      if (!up) send();
+    };
+    if (up) {
+      // Go / Enter sits right beside the full stop on phone keyboards, so in this form it only moves to the next
+      // field or closes the keyboard. The account is created by the button and nothing else.
+      const boxes = [f.name, f.email, f.password];
+      boxes.forEach((box, i) =>
+        box.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" || e.isComposing) return;
+          e.preventDefault();
+          if (boxes[i + 1]) boxes[i + 1].focus();
+          else box.blur();
+        }),
+      );
+      $("#wlGo").onclick = send;
+    }
     setTimeout(() => (up ? f.name : f.email)?.focus(), 350);
   }
   document.addEventListener("click", (e) => {
@@ -5815,6 +5871,19 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
     },
   };
   const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  /* the learner's own band today, from their last test or their best guess: shown beside the target */
+  const NEEDS = { b65: 6.5, b78: 7, b89: 8.5 };
+  const nowBand = () => (state.nowBand >= 3 && state.nowBand <= 9 ? Number(state.nowBand) : null);
+  const nowBandField = () =>
+    `<label class="now-band"><span><b>Your band now</b><small>From your last test, or your best guess</small></span><select data-now-band><option value="">Not sure yet</option>${Array.from({ length: 13 }, (_, i) => 9 - i / 2)
+      .map((b) => `<option value="${b}" ${nowBand() === b ? "selected" : ""}>${fmtBand(b)}</option>`)
+      .join("")}</select></label>`;
+  function nowBandLine(target) {
+    const b = nowBand();
+    if (b == null) return `<p class="goal-now"><button type="button" class="linkbtn" data-goal="change">Add your band now</button> to see how far you have to go.</p>`;
+    const gap = NEEDS[target] - b;
+    return `<p class="goal-now">Your band now: <b>${fmtBand(b)}</b>. ${gap <= 0 ? "You are already in this range." : `${gap === 0.5 ? "Half a band" : gap === 1 ? "1 band" : gap + " bands"} to go to reach ${fmtBand(NEEDS[target])}.`}</p>`;
+  }
   const Goal = (TQ.goal = {
     plan: () => (state.goalPlan && PLANS[state.goalPlan.target] ? state.goalPlan : null),
     setTarget(target) {
@@ -5895,7 +5964,7 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
     `<span class="pring" style="--p:${pct};--s:${size}px;--w:${stroke}px"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" pathLength="100" class="trk"/><circle cx="18" cy="18" r="15.9" pathLength="100" class="val" style="stroke-dasharray:${pct} 100;opacity:${pct > 0 ? 1 : 0}"/></svg><span>${inner}</span></span>`;
 
   function targetPicker(compact) {
-    return `<section class="goal-card goal-pick ${compact ? "compact" : ""}"><div class="goal-pick-head"><div><div class="eyebrow">IELTS goal</div><h2>What band are you aiming for?</h2><p>Pick a target. You get a daily plan to match it and a short check of your level at the end of each week.</p></div></div><div class="target-grid">${Object.entries(
+    return `<section class="goal-card goal-pick ${compact ? "compact" : ""}"><div class="goal-pick-head"><div><div class="eyebrow">IELTS goal</div><h2>What band are you aiming for?</h2><p>Pick a target. You get a daily plan to match it and a short check of your level at the end of each week.</p></div></div>${nowBandField()}<div class="target-grid">${Object.entries(
       PLANS,
     )
       .map(
@@ -5942,7 +6011,7 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
       : `<p class="goal-foot">${ICON.calendar} Weekly report in ${7 - ws.today} day${7 - ws.today === 1 ? "" : "s"}, or sooner if you finish all 7 daily goals (${ws.completed}/7).</p>`;
     const last = (state.weekly || [])[0];
     return `<section class="goal-card ${compact ? "compact" : ""}" id="goalCard">
-<div class="goal-head"><div><div class="eyebrow">IELTS goal · Week ${p.week || 1}</div><h2>Target: ${plan.label}</h2><p>${plan.days[0].length} tasks a day${last && last.overall != null ? ` · Last weekly band <b>${fmtBand(last.overall)}</b>` : ""}</p></div><button class="btn ghost small" data-goal="change">Change target</button></div>
+<div class="goal-head"><div><div class="eyebrow">IELTS goal · Week ${p.week || 1}</div><h2>Target: ${plan.label}</h2><p>${plan.days[0].length} tasks a day${last && last.overall != null ? ` · Last weekly band <b>${fmtBand(last.overall)}</b>` : ""}</p>${nowBandLine(p.target)}</div><button class="btn ghost small" data-goal="change">Edit goal</button></div>
 <div class="week-strip" role="tablist" aria-label="This week">${strip}</div>
 <div class="goal-today"><div class="goal-ring">${ring(day.pct, 96, 3.2, `<b>${day.done}/${day.total}</b><small>${day.complete ? "complete" : "tasks"}</small>`)}</div><div class="goal-list"><h3>${isToday ? "Today's goal" : isPast ? "Earlier this week" : "Coming up"}${day.complete ? ' <span class="pill good">Goal complete</span>' : ""}</h3><ul>${tasks}</ul></div></div>
 ${weekly}</section>`;
@@ -6095,6 +6164,15 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
   }
   TQ.weeklyHTML = weeklyHTML;
 
+  document.addEventListener("change", (e) => {
+    const s = e.target.closest && e.target.closest("[data-now-band]");
+    if (!s) return;
+    state.nowBand = s.value ? Number(s.value) : null;
+    save();
+    TQNative.haptic("tap");
+    const card = $("#goalCard");
+    if (card) card.outerHTML = goalCard(card.classList.contains("compact"));
+  });
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-target]");
     if (t && t.closest(".goal-card")) {
@@ -6118,7 +6196,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     if (g) return Goal.startTask(g.dataset.goalTask);
     const c = e.target.closest('[data-goal="change"]');
     if (c) {
-      const el = TQ.openSheet(`<h2>Change your target</h2><p class="muted">Your current week continues; the daily tasks will change to match the new target.</p>${targetPicker(true)}`);
+      const el = TQ.openSheet(`<h2>Your band and target</h2><p class="muted">Your current week continues. If you pick a new target, the daily tasks change to match it.</p>${targetPicker(true)}`);
       el.querySelectorAll("[data-target]").forEach(
         (b) =>
           (b.onclick = (ev) => {
@@ -7699,6 +7777,7 @@ ${NATIVE ? "" : `<p class="muted tiny">Reminders arrive as notifications in the 
     setTimeout(() => bridge("openBatterySettings"), 900);
   };
   TQ.onAppResume = () => {
+    if (window.tqLiveBack) window.tqLiveBack();
     pushProfile();
     if (typeof page !== "undefined" && page === "settings" && !(typeof active !== "undefined" && active)) render();
     if (TQ.queueNudges) TQ.queueNudges();

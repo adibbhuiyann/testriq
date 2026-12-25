@@ -597,6 +597,17 @@ public class SpeechBridge implements TextToSpeech.OnInitListener {
         }
     }
 
+    /** Lets go of the recogniser; the next startListening() makes a new one. */
+    private void dropRecognizer() {
+        SpeechRecognizer old = recognizer;
+        recognizer = null;
+        if (old == null) return;
+        try {
+            old.destroy();
+        } catch (Exception ignored) {
+        }
+    }
+
     private void stopListeningNow() {
         listening = false;
         recorder.closePipe();
@@ -647,6 +658,8 @@ public class SpeechBridge implements TextToSpeech.OnInitListener {
                 // the recogniser can't use our audio: stop recording on this phone and let it use the microphone
                 if (refused || deaf) recorder.markBroken(refused ? "recogniser refused the audio pipe (" + error + ")" : "recogniser heard nothing through the pipe");
             }
+            // 11 = ERROR_SERVER_DISCONNECTED (Android 12+). A recogniser that lost its service, or stays busy, doesn't recover: use a new one.
+            if (error == 11 || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) dropRecognizer();
             listenEvent("error", String.valueOf(error), -1);
         }
 

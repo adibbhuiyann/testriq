@@ -33,6 +33,10 @@ Testriq is an exam-practice app with a live AI speaking examiner, AI writing mar
 
 - **Usage counts for the owner.** The app counts, anonymously, how it is used: the app opened, a test started or finished (exam and skill), and "used Testriq" once a day, week and month. No name, account, answers or device id are sent, and the server keeps daily totals only. Learners can turn it off in Settings › Data & privacy › Share usage counts. The owner sees the totals on the server's private stats page (`/stats` on the Worker address, password `STATS_KEY`; see SETUP.md).
 - **Keeps the live band label inside its box** on the web look.
+- **The live speaking test survives weak internet.** When the phone's speech service loses its connection, the test says "Weak internet. Reconnecting…", stops the clock, keeps the words already spoken and keeps trying. After about five seconds a box opens so the learner can type the answer instead. The question is never skipped. If speech comes back, the same answer carries on.
+- **Calls and other apps no longer spoil an answer.** A phone call, another app or a locked screen pauses the live test, and coming back asks the same question again (the follow-up question, if that was the one open).
+- **Sign-up only happens from its button.** Go or Enter on the keyboard moves to the next box, or closes the keyboard after the password. Log in still accepts Enter.
+- **Your band now, beside your target.** Home and "Edit goal" ask for the learner's current band (optional) and show how far it is to the target.
 
 ## Version 1.0.3.5
 

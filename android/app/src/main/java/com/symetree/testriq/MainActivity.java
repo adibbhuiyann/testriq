@@ -656,6 +656,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        // a call, another app or a locked screen: the live speaking test waits instead of moving on without the learner
+        js("window.tqLiveAway&&tqLiveAway()");
         if (speech != null) speech.pauseAll();
         if (web != null) web.onPause();
         resumedNow = false;

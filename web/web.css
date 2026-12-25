@@ -223,6 +223,18 @@
 :root.tq-web .target-opt .t-desc { grid-area: desc; color: var(--w-ink-2); font-size: 0.875rem; }
 :root.tq-web .target-opt .t-meta { grid-area: meta; color: var(--w-muted); font-size: 0.8125rem; }
 :root.tq-web .target-opt.on, :root.tq-web .target-opt[aria-pressed=true], :root.tq-web .target-opt.active, :root.tq-web .target-opt.selected { background: var(--w-accent-wash); box-shadow: inset 3px 0 0 var(--w-accent) !important; }
+/* the live test is waiting for the connection: say it in full ink, not small grey */
+:root.tq-web .status.live-warn { padding: 10px 14px; border: 1px solid var(--w-rule); border-radius: var(--w-r-sm); background: var(--w-paper-2); color: var(--w-ink); font-size: 0.9375rem; font-weight: 600; }
+
+/* the learner's own band, asked beside the target */
+:root.tq-web .now-band { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--w-rule); border-radius: var(--w-r-sm); background: var(--w-paper-2); }
+:root.tq-web .now-band span { display: grid; gap: 2px; min-width: 0; }
+:root.tq-web .now-band b { font-size: 0.9375rem; font-weight: 600; color: var(--w-ink); }
+:root.tq-web .now-band small { font-size: 0.8125rem; line-height: 1.35; color: var(--w-ink-2); }
+:root.tq-web .now-band select { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 12px; font-size: 1rem; font-variant-numeric: tabular-nums; }
+:root.tq-web .goal-now { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.45; color: var(--w-ink-2); }
+:root.tq-web .goal-now b { color: var(--w-ink); font-variant-numeric: tabular-nums; }
+:root.tq-web .goal-now .linkbtn { display: inline; padding: 8px 0; margin: -8px 0; border: 0; background: none; color: var(--w-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* numbers: one strip with rules between, instead of four boxes */
 :root.tq-web .grid.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--w-rule); border-radius: var(--w-r); background: var(--w-card); overflow: hidden; }
 :root.tq-web .grid.stats .stat { box-shadow: none !important; border: 0; border-right: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 12px 10px; min-width: 0; }

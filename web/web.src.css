@@ -94,6 +94,8 @@ a { color: var(--w-accent); text-underline-offset: 0.18em; }
 
 /* labels: small, sentence case, never tracked capitals */
 :is(.eyebrow, .tag, .navlabel, .wl-kicker, .gv-sec-top small, .tagk, .t-tag, .grouptitle, .infocard span, .sgroup > h3, .nb-tag, .rv-card > small, .lj-band small, .statTop) { font-family: var(--w-sans); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; color: var(--w-muted); background: none; padding: 0; border: 0; }
+/* the live band label sits inside a 52px tile: keep it small, on one line, in the tile's own ink */
+.lj-band small { font-size: 0.5625rem; line-height: 1.1; white-space: nowrap; color: inherit; opacity: 0.88; }
 .pill { font-family: var(--w-sans); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.8125rem; padding: 3px 10px; border-radius: var(--w-r-xs); background: var(--w-paper-2); color: var(--w-ink-2); border: 0; }
 .pill.good { background: var(--w-good-wash); color: var(--w-good); }
 .pill.bad { background: var(--w-bad-wash); color: var(--w-bad); }
@@ -221,6 +223,18 @@ input[type=range] { accent-color: var(--w-accent); }
 .target-opt .t-desc { grid-area: desc; color: var(--w-ink-2); font-size: 0.875rem; }
 .target-opt .t-meta { grid-area: meta; color: var(--w-muted); font-size: 0.8125rem; }
 .target-opt.on, .target-opt[aria-pressed=true], .target-opt.active, .target-opt.selected { background: var(--w-accent-wash); box-shadow: inset 3px 0 0 var(--w-accent) !important; }
+/* the live test is waiting for the connection: say it in full ink, not small grey */
+.status.live-warn { padding: 10px 14px; border: 1px solid var(--w-rule); border-radius: var(--w-r-sm); background: var(--w-paper-2); color: var(--w-ink); font-size: 0.9375rem; font-weight: 600; }
+
+/* the learner's own band, asked beside the target */
+.now-band { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--w-rule); border-radius: var(--w-r-sm); background: var(--w-paper-2); }
+.now-band span { display: grid; gap: 2px; min-width: 0; }
+.now-band b { font-size: 0.9375rem; font-weight: 600; color: var(--w-ink); }
+.now-band small { font-size: 0.8125rem; line-height: 1.35; color: var(--w-ink-2); }
+.now-band select { flex: 0 0 auto; width: auto; min-height: 44px; padding: 0 12px; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.goal-now { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.45; color: var(--w-ink-2); }
+.goal-now b { color: var(--w-ink); font-variant-numeric: tabular-nums; }
+.goal-now .linkbtn { display: inline; padding: 8px 0; margin: -8px 0; border: 0; background: none; color: var(--w-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* numbers: one strip with rules between, instead of four boxes */
 .grid.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--w-rule); border-radius: var(--w-r); background: var(--w-card); overflow: hidden; }
 .grid.stats .stat { box-shadow: none !important; border: 0; border-right: 1px solid var(--w-rule); border-radius: 0; background: transparent; padding: 12px 10px; min-width: 0; }
