@@ -106,4 +106,85 @@ const CALIBRATION = `CALIBRATION RULES (a fair, accurate, experienced examiner):
 - Fluency from timing: the app measured how long the candidate took to start answering (response delay) and how many long pauses (over ~2 seconds) they made. Long delays (over 4 s) and frequent pauses (over 3 a minute) mean hesitation; under 2 s and under 1 pause a minute mean fluent delivery.
 - Quote the candidate's actual words as evidence. Corrections must quote the exact words used.`;
 
+/* ---------------------------------------------------------------- helpers */
+const json = (data, status, cors) =>
+  new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+const band = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? clamp(Math.round(n * 2) / 2, 0, 9) : null;
+};
+const wholeBand = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? clamp(Math.round(n), 1, 9) : null;
+};
+/** Official IELTS rounding of an average to the nearest half band (.25 → .5, .75 → next whole). */
+const ieltsRound = (x) => {
+  const f = Math.floor(x),
+    d = x - f;
+  return d < 0.25 ? f : d < 0.75 ? f + 0.5 : f + 1;
+};
+const sanitizeTurns = (messages) =>
+  arr(messages, 40)
+    .map((m) => ({ role: m?.role === 'user' ? 'Candidate' : 'Examiner', text: str(m?.content, 1500) }))
+    .filter((m) => m.text);
+
+const vocabList = (v) =>
+  arr(v, 6)
+    .map((x) => ({ word: str(x?.word, 60), instead: str(x?.instead, 60), meaning: str(x?.meaning, 160), example: str(x?.example, 240) }))
+    .filter((x) => x.word);
+
+function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return btoa(binary);
+}
+
+/* Which models this Gemini key can use. Google is asked once and the answer is kept for six hours,
+   so a model that Google retires or renames never stops the marking. */
+let modelCache = { at: 0, list: null };
+async function availableModels(env) {
+  if (modelCache.list && Date.now() - modelCache.at < 6 * 3600 * 1000) return modelCache.list;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`${GEMINI}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': env.GEMINI_KEY }, signal: ctrl.signal });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const bad = keyProblem(r.status, body?.error);
+      if (bad) throw bad;
+      return null;
+    }
+    const list = (body.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean);
+    modelCache = { at: Date.now(), list };
+    return list;
+  } catch (e) {
+    if (typeof e.code === 'string') throw e;
+    return null; // Google didn't answer the list in time; the built-in list is used instead
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Turns Google's answer about a refused key into a message the app owner can act on. */
+function keyProblem(status, error) {
+  const msg = String(error?.message || '');
+  const reason = JSON.stringify(error?.details || '') + ' ' + String(error?.status || '');
+  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(msg + reason))
+    return Object.assign(new Error('Google says the Gemini key is not valid. Make a new key at aistudio.google.com and save it as GEMINI_KEY in Cloudflare.'), { status: 503, code: 'KEY_INVALID' });
+  if (status === 403 && /leak/i.test(msg))
+    return Object.assign(new Error('Google blocked the Gemini key because it was shared publicly. Make a new key at aistudio.google.com and save it as GEMINI_KEY in Cloudflare.'), { status: 503, code: 'KEY_BLOCKED' });
+  if (status === 403)
+    return Object.assign(new Error('Google refused the Gemini key (' + msg.slice(0, 120) + ').'), { status: 503, code: 'KEY_BLOCKED' });
+  return null;
+}
+
 // ===== end of PART 1 of 7 — now paste part 2 =====
+
