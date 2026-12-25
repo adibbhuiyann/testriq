@@ -185,6 +185,8 @@ app.on("second-instance", () => {
 app.whenReady().then(() => {
   protocol.handle(SCHEME, serve);
   const ses = session.defaultSession;
+  // The build's self-check runs offline, so GitHub's test machine is never counted as a user.
+  if (SMOKE) ses.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*"] }, (d, done) => done({ cancel: true }));
   const ours = (u) => String(u || "").startsWith(ORIGIN + "/");
   // the microphone (for speaking tests), notifications and the clipboard, for the app's own pages only
   const allowed = new Set(["media", "notifications", "clipboard-sanitized-write", "clipboard-read", "fullscreen", "speaker-selection"]);
