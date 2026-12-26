@@ -52,6 +52,7 @@
   --w-on-good: #fffdf6; --w-disabled: #e6e3cf; --w-disabled-ink: #6f7356;
   --ex: var(--w-block); --sk: var(--w-block);
   /* the ruler and the pencil's lead are the same in both themes: they are objects, not interface */
+  --ob-cast: rgb(51 63 17 / 0.22); --w-veil: rgb(14 17 8 / 0.56); --wl-glow: #55691c; --wl-glow-2: #3d4b14; --wl-tab: #ece8d5;
   --ob-paper: #fffefa; --ob-ink: #1f260c; --ob-hi: #c6dc5e; --ob-fall: rgb(31 38 12 / 0.45);
   --rl-face: #fbf5e3; --rl-edge: #d8cfae; --rl-ink: #1f260c; --rl-ink-2: #5a6038; --rl-gap: #c6dc5e; --rl-ring: #a3401f;
   --w-shadow: 0 1px 2px rgb(51 63 17 / 0.08), 0 10px 22px -16px rgb(51 63 17 / 0.4);
@@ -258,6 +259,7 @@
 :root.tq-web input[type=range] { accent-color: var(--w-accent); }
 :root.tq-web input[type=checkbox], :root.tq-web input[type=radio] { accent-color: var(--w-accent); }
 :root.tq-web .switch { width: 52px; height: 32px; border-radius: 11px; background: var(--w-rule-2); }
+:root.tq-web .switch::before { content: ""; position: absolute; inset: -8px -6px; }
 :root.tq-web .switch::after { width: 24px; height: 24px; top: 4px; left: 4px; border-radius: 8px; background: var(--w-card); box-shadow: none; }
 :root.tq-web .switch.on { background: var(--w-block); }
 :root.tq-web .switch.on::after { transform: translateX(20px); background: var(--w-accent-ink); }
@@ -457,7 +459,7 @@
 :root.tq-web .hx-pace { margin: 0 0 16px; max-width: 34ch; color: var(--w-ink-2); font-size: 1.0625rem; }
 :root.tq-web .hx-aim .rl { height: 128px; margin-top: 6px; }
 :root.tq-web .hx-aim .rl-face-s { filter: none; }
-:root.tq-web .hx-aim .rl-strip { filter: drop-shadow(0 6px 10px rgb(51 63 17 / 0.22)); }
+:root.tq-web .hx-aim .rl-strip { filter: drop-shadow(0 6px 10px var(--ob-cast)); }
 :root.tq-web .hx-aim .btn { margin-top: 6px; }
 :root.tq-web .tq-banner { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0 0 26px; padding: 0 0 20px; border-bottom: 1px solid var(--w-rule); }
 :root.tq-web .tq-banner .b-ic { display: none; }
@@ -1097,7 +1099,7 @@
 :root.tq-web .vz-table th { font-weight: 600; color: var(--w-muted); }
 
 /* ---------- a sheet from below ---------- */
-:root.tq-web .tq-sheet-back { background: rgb(14 17 8 / 0.56); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root.tq-web .tq-sheet-back { background: var(--w-veil); backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root.tq-web .tq-sheet-panel { padding: 26px var(--w-gut) calc(24px + var(--sab, env(safe-area-inset-bottom, 0px))); border: 0; border-radius: 30px 30px 0 0; background: var(--w-paper); color: var(--w-ink); box-shadow: none; }
 @media (min-width: 700px) { :root.tq-web .tq-sheet-panel { padding: 30px 32px 28px; border-radius: 30px; } }
 :root.tq-web .tq-sheet-panel :is(h2, h3:first-child) { font-family: var(--w-display); font-weight: 800; font-stretch: 90%; font-size: 2.375rem; line-height: 0.94; letter-spacing: -0.04em; }
@@ -1137,7 +1139,7 @@
    The same by day and by night. The objects lie at different depths and lean with the phone. */
 :root.tq-web .welcome { background: var(--wl-night); color: var(--wl-ice); color-scheme: light; isolation: isolate; overflow-x: clip; }
 :root.tq-web .wl-bg, :root.tq-web .wl-grid, :root.tq-web .wl-kicker, :root.tq-web .wl-points, :root.tq-web .wl-arcs, :root.tq-web .w-stage--welcome { display: none !important; }
-:root.tq-web .wl-desk { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(120% 62% at 78% 30%, #55691c 0, #3d4b14 46%, var(--wl-night) 78%); }
+:root.tq-web .wl-desk { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: radial-gradient(120% 62% at 78% 30%, var(--wl-glow) 0, var(--wl-glow-2) 46%, var(--wl-night) 78%); }
 :root.tq-web .wl-o { position: absolute; display: block; width: var(--w); --d: 1; transform: translate3d(calc(var(--lx, 0) * var(--d) * -11px), calc(var(--ly, 0) * var(--d) * -9px), 0) rotate(var(--r, 0deg)); }
 :root.tq-web .wl-d { display: block; animation: wl-drift 9s ease-in-out calc(var(--i) * -2.3s) infinite alternate; }
 @keyframes wl-drift { from { transform: translate3d(0, -7px, 0) rotate(-1.6deg); } to { transform: translate3d(0, 9px, 0) rotate(1.8deg); } }
@@ -1179,7 +1181,7 @@
 :root.tq-web .welcome .wl-restore { margin-top: 0; font-size: 0.9375rem; font-weight: 600; color: var(--wl-muted); text-decoration-color: var(--wl-rule); }
 :root.tq-web .welcome :is(.wl-or, .wl-note, .wl-sub) { color: var(--wl-muted); font-size: 1rem; }
 :root.tq-web .welcome .wl-or::before, :root.tq-web .welcome .wl-or::after { background: var(--wl-rule-2); }
-:root.tq-web .welcome .wl-tabs { position: relative; margin-bottom: 18px; padding: 4px; border: 0; border-radius: 16px; background: #ece8d5; }
+:root.tq-web .welcome .wl-tabs { position: relative; margin-bottom: 18px; padding: 4px; border: 0; border-radius: 16px; background: var(--wl-tab); }
 :root.tq-web .welcome .wl-tabs button { min-height: 46px; padding-top: 2px; border-radius: 12px; background: transparent; color: var(--wl-ink-2); font-weight: 700; font-size: 1.0625rem; }
 :root.tq-web .welcome .wl-tabs button.on { color: var(--wl-ice); }
 :root.tq-web .welcome .wl-tab-ink { border-radius: 12px; background: var(--wl-btn); box-shadow: none; transition: transform 380ms var(--w-ease-out); }
@@ -1205,6 +1207,8 @@
   :root.tq-web .welcome .wl-legal { grid-column: 2; grid-row: 4; margin: 0; padding: 6px 30px 24px; border-radius: 0 0 30px 30px; }
   :root.tq-web .wl-o[data-o=phones] { --w: 400px; right: 34%; top: -60px; } :root.tq-web .wl-o[data-o=watch] { --w: 300px; left: -70px; top: auto; bottom: -60px; } :root.tq-web .wl-o[data-o=book] { --w: 430px; right: auto; left: 34%; top: auto; bottom: -110px; } :root.tq-web .wl-o[data-o=pencil] { --w: 320px; left: 24%; top: auto; bottom: 90px; }
 }
+:root.tq-web .s-credit, :root.tq-web .s-credit span, :root.tq-web .s-credit small, :root.tq-web footer { font-size: 0.875rem; line-height: 1.5; letter-spacing: 0; }
+:root.tq-web aside .credit { font-size: 0.8125rem; line-height: 1.4; color: var(--w-muted); }
 
 /* ---------- motion ----------
    Only transform and opacity move. web.js plays the page changes (a tile grows into the next page, its object

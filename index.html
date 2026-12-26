@@ -4425,7 +4425,7 @@ window.writingReviewHTML=function(r){if(r.assessment&&r.assessment.full){const a
  if(!a)return `<div class="passage">${esc(r.response||'No response saved.')}</div>`;const nine=a.scale===9;
  const issues=(a.issues||[]),groups={grammar:'Grammar',spelling:'Spelling',punctuation:'Capitals & punctuation'};
  return `<section class="speaking-report"><div class="report-banner"><div><div class="eyebrow">Result</div><h2>${esc(a.task||'Writing')} feedback</h2><p>On-device assessment, ${a.confidence} confidence</p></div><div class="band-tile"><span>${nine?'Estimated band':'Estimated score'}</span><strong>${nine?Number(a.overall).toFixed(1):a.overall}</strong><small>${nine?'practice estimate / 9':'practice estimate / 90'}</small></div></div>
- <p class="report-summary">${esc(a.summary)}</p><div class="wstats big"><span><b>${a.stats.words}</b> words</span><span><b>${a.stats.paragraphs}</b> paragraphs</span><span><b>${a.stats.sentences}</b> sentences</span><span><b>${a.stats.linkers}</b> linking words</span></div>
+ <p class="report-summary">${esc(a.summary)}</p><div class="wstats big"><span><b>${a.stats.words}</b> words</span><span><b>${a.stats.paragraphs}</b> ${a.stats.paragraphs===1?"paragraph":"paragraphs"}</span><span><b>${a.stats.sentences}</b> ${a.stats.sentences===1?"sentence":"sentences"}</span><span><b>${a.stats.linkers}</b> ${a.stats.linkers===1?"linking word":"linking words"}</span></div>
  ${a.form===false?'<div class="explain bad"><b>Form requirement not met</b><p>In PTE, a response that breaks the form rule receives no points for the other traits.</p></div>':''}
  <div class="criteria-grid">${a.criteria.map(c=>`<article class="panel"><div class="testtop"><b>${esc(c.label)}</b><strong>${c.max?c.score+'<small>/'+c.max+'</small>':c.score}</strong></div>${c.max?'':bandRuler(c.score)}<p>${esc(c.observation)}</p>${nextBand(c)}<small><b>Next step:</b> ${esc(c.practice)}</small></article>`).join('')}</div>
  ${issues.length?`<div class="panel"><h3>Corrections (${issues.length})</h3><ul class="fixlist">${issues.slice(0,15).map(x=>`<li><span class="tagk k-${x.kind}">${groups[x.kind]||x.kind}</span><s>${esc(x.excerpt)}</s> <b>${esc(x.fix)}</b><small>${esc(x.why)}</small></li>`).join('')}</ul></div>`:`<div class="panel"><h3>Corrections</h3><p>No common grammar, spelling or capitalisation errors were detected. A human teacher may still find subtler issues.</p></div>`}
@@ -6188,11 +6188,11 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
     const names = { listening: "Listening", reading: "Reading", writing: "Writing", speaking: "Speaking" };
     const icons = { listening: ICON.listen, reading: ICON.read, writing: ICON.pen, speaking: ICON.mic };
     const target = PLANS[w.target]?.label || "";
-    return `<div class="weekly-report"><div class="wr-top"><div><div class="eyebrow">Week ${w.week}, all four skills</div><h2>${w.overall == null ? "Not enough evidence yet" : "Your estimated band"}</h2><p class="muted">${w.source === "ai" ? "Marked by the AI examiner" : "Estimated on this phone"}, ${esc(w.confidence || "low")} confidence</p></div>${ring(w.overall == null ? 0 : Math.round((w.overall / 9) * 100), 104, 3, `<b>${fmtBand(w.overall)}</b><small>overall</small>`)}</div>
+    return `<div class="weekly-report"><div class="wr-top"><div><div class="eyebrow">Week ${w.week}, all four skills</div><h2>${w.overall == null ? "Not enough evidence yet" : "Your estimated band"}</h2><p class="muted">${w.source === "ai" ? "Marked by the AI examiner" : "Estimated on this phone"}, ${esc(w.confidence || "low")} confidence</p></div><div class="pring"><span><b>${fmtBand(w.overall)}</b><small>overall</small></span></div></div>
 <div class="wr-skills">${Object.keys(names)
       .map(
         (k, i) =>
-          `<div class="wr-skill" style="--d:${i * 80}ms"><span class="g-ic">${icons[k]}</span><b>${fmtBand(w.skills?.[k])}</b><small>${names[k]}</small>${w.skillNotes?.[k] ? `<p>${esc(w.skillNotes[k])}</p>` : ""}</div>`,
+          `<div class="wr-skill" style="--d:${i * 80}ms"><span class="g-ic">${icons[k]}</span><b>${fmtBand(w.skills?.[k])}</b><small>${names[k]}</small>${bandRuler(w.skills?.[k])}${w.skillNotes?.[k] ? `<p>${esc(w.skillNotes[k])}</p>` : ""}</div>`,
       )
       .join("")}</div>
 <p class="report-summary">${esc(w.summary || "")}</p>
@@ -6754,7 +6754,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       let sent = false;
       try {
         for (let l = load(); l.length; l = load()) {
-          const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", body: JSON.stringify({ action: "report", version: APPV, ...l[0] }) });
+          const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", body: JSON.stringify({ action: "report", version: TQ.appVersion || "", ...l[0] }) });
           if (!r.ok && r.status !== 400) break;
           keep(l.slice(1));
           sent = r.ok;
@@ -6765,6 +6765,12 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     }
     setTimeout(flush, 9000);
     window.addEventListener("online", () => setTimeout(flush, 3000));
+    // "without your name": the examiner knows the nickname and may have said it
+    const nameless = (t) =>
+      `${state.name || ""} ${state.nickname || ""}`
+        .split(/\s+/)
+        .filter((n) => n.length > 1 && n !== "Learner")
+        .reduce((s, n) => s.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, n.length > 3 ? "giu" : "gu"), "$1(name)"), t);
     function open(about, said) {
       // the live test waits while the report is written
       const L = about === "live" && active?.live;
@@ -6784,7 +6790,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       body.querySelector("form").onsubmit = async (e) => {
         e.preventDefault();
         const f = e.target;
-        keep([...load(), { about, why: f.why.value, note: f.note.value.trim(), said: String(said || "").slice(0, 1500) }]);
+        keep([...load(), { about, why: f.why.value, note: f.note.value.trim(), said: nameless(String(said || "")).slice(0, 1500) }]);
         TQ.closeSheet();
         TQNative.haptic("tap");
         notify((await flush()) ? "Report sent. Thank you." : "Report saved. It is sent when you're online.");
@@ -6798,7 +6804,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     if (!b) return;
     const about = b.dataset.report;
     let said = "";
-    if (about === "live") said = (active?.live?.log || []).slice(-4).map((x) => x.tr?.q).filter(Boolean).join(" | ");
+    if (about === "live") said = [...new Set([...(active?.live?.log || []).slice(-3).map((x) => x.tr?.q), document.querySelector("#examinerCaption")?.textContent.trim()].filter(Boolean))].join(" | ");
     else if (about === "weekly") said = (document.querySelector("#tqSheetBody")?.innerText || "").slice(0, 1200);
     else {
       const a = state.results.find((r) => String(r.id) === b.dataset.id)?.assessment;
@@ -6866,7 +6872,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     const t1 = r.aiPayload && r.aiPayload.task === "ielts-t1";
     return `<section class="mkg" data-mk="${esc(r.id)}"><div class="mk-head"><h2>${kind === "writing" ? (t1 ? "Marking your report" : "Marking your essay") : "Marking your speaking test"}</h2><p>Two AI readers mark it on their own, then their bands are put together.</p></div><div class="mk-paper" aria-hidden="true">${markLines(r, kind)
       .map((l, i) => `<p style="--i:${i}"><span>${esc(l)}</span></p>`)
-      .join("")}</div><ol class="mk-steps"><li class="is-on"><span>Sending your ${kind === "writing" ? "answer" : "answers"}</span> <i></i></li><li><span>Marking the four criteria</span></li></ol><p class="mk-clock" role="status"><b aria-hidden="true">0:00</b><span>It usually takes 10 to 40 seconds. You can leave this page, the band will be in Results.</span></p></section>`;
+      .join("")}</div><ol class="mk-steps"><li class="is-on"><span>Sending your ${kind === "writing" ? "answer" : "answers"}</span> <i></i></li><li><span>Marking the four criteria</span></li></ol><p class="mk-clock" role="status"><b aria-hidden="true">0:00</b><span>It usually takes 10 to 40 seconds. You can leave this page. Your band will be in Results.</span></p></section>`;
   };
   const soon = (at) => {
     const m = Math.max(1, Math.round((at - Date.now()) / 6e4));
@@ -7128,7 +7134,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         row("", "Version", esc(ver), NATIVE ? `<button class="btn ghost small" id="rateBtn">Rate Testriq</button>` : "") +
           row("", "Share Testriq", "Invite a friend who's preparing too", `<button class="btn ghost small" id="shareBtn">Share</button>`) +
           row("", "Contact support", esc(CFG.supportEmail || "symetree4@gmail.com"), `<button class="btn ghost small" data-open="mailto:${esc(CFG.supportEmail || "symetree4@gmail.com")}?subject=Testriq%20support">Email</button>`) +
-          `<p class="s-credit">TESTRIQ · a SYMETREE learning product<br>Designed and developed by Md Sajid Shahriar Bhuiyan<br><span>© 2026 SYMETREE. All rights reserved. Independent practice platform. Not affiliated with IELTS, College Board or Pearson.</span></p>`,
+          `<p class="s-credit">Testriq, a SYMETREE learning product<br>Designed and developed by Md Sajid Shahriar Bhuiyan<br><span>© 2026 SYMETREE. All rights reserved. Independent practice platform. Not affiliated with IELTS, College Board or Pearson.</span></p>`,
       ) +
       `</div>`
     );
@@ -9026,7 +9032,7 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
   };
 
   /* ---------------------------------------------------------------- server: identify this app and device (for fair daily limits) */
-  const APPV = "1.0.3.7";
+  const APPV = (TQ.appVersion = "1.0.3.7");
   let freshDevice = false; // true on the very first launch on this device (for the "new devices" count)
   const devId = (() => {
     try {
