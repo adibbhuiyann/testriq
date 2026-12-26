@@ -1209,6 +1209,9 @@
 }
 :root.tq-web .s-credit, :root.tq-web .s-credit span, :root.tq-web .s-credit small, :root.tq-web footer { font-size: 0.875rem; line-height: 1.5; letter-spacing: 0; }
 :root.tq-web aside .credit { font-size: 0.8125rem; line-height: 1.4; color: var(--w-muted); }
+/* at night a sheet lies one step above the page, so its edge can be seen */
+:root.tq-web[data-theme=dark] .tq-sheet-panel { background: var(--w-paper-2); }
+:root.tq-web[data-theme=dark] .tq-sheet-x { background: var(--w-paper-3); }
 
 /* ---------- motion ----------
    Only transform and opacity move. web.js plays the page changes (a tile grows into the next page, its object
@@ -1348,5 +1351,8 @@
 @media (prefers-reduced-motion: reduce) { :root.tq-web .mk-paper p::before { animation: none; transform: scaleX(1); } :root.tq-web .mk-paper::after { animation: none; } }
 :root.tq-web.rm .mk-paper p::before { animation: none; transform: scaleX(1); }
 :root.tq-web.rm .mk-paper::after { animation: none; }
+:root.tq-web .rp-row input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
+:root.tq-web .rp-row input:checked { border: 7px solid var(--w-kb); }
+:root.tq-web .rp-row input:focus-visible { outline: 3px solid var(--w-accent); outline-offset: 3px; }
 
 /* Built from web.src.css by scoping every rule to :root.tq-web. Edit the source, not this file. */

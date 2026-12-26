@@ -1209,6 +1209,9 @@ textarea#writingText:focus { outline: none; }
 }
 .s-credit, .s-credit span, .s-credit small, footer { font-size: 0.875rem; line-height: 1.5; letter-spacing: 0; }
 aside .credit { font-size: 0.8125rem; line-height: 1.4; color: var(--w-muted); }
+/* at night a sheet lies one step above the page, so its edge can be seen */
+[data-theme=dark] .tq-sheet-panel { background: var(--w-paper-2); }
+[data-theme=dark] .tq-sheet-x { background: var(--w-paper-3); }
 
 /* ---------- motion ----------
    Only transform and opacity move. web.js plays the page changes (a tile grows into the next page, its object
@@ -1348,3 +1351,6 @@ html.rm .w-fx, html.rm .w-lamp { display: none; }
 @media (prefers-reduced-motion: reduce) { .mk-paper p::before { animation: none; transform: scaleX(1); } .mk-paper::after { animation: none; } }
 html.rm .mk-paper p::before { animation: none; transform: scaleX(1); }
 html.rm .mk-paper::after { animation: none; }
+.rp-row input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
+.rp-row input:checked { border: 7px solid var(--w-kb); }
+.rp-row input:focus-visible { outline: 3px solid var(--w-accent); outline-offset: 3px; }
