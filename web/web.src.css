@@ -1112,7 +1112,7 @@ textarea#writingText:focus { outline: none; }
 /* ---------- the week's report ---------- */
 .weekly-report .wr-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 18px; }
 .weekly-report .eyebrow { margin: 0 44px 6px 0; color: var(--w-muted); font-size: 1rem; font-weight: 600; }
-.wr-top .pring { order: -1; width: auto; height: auto; }
+.wr-top .pring { order: -1; display: block; justify-self: start; width: auto; height: auto; }
 .wr-top .pring > svg { display: none; }
 .wr-top .pring > span { position: static; display: flex; align-items: flex-end; gap: 12px; transform: none; }
 .wr-top .pring > span b { font-family: var(--w-display); font-weight: 800; font-stretch: 88%; font-size: 8.5rem; line-height: 0.78; letter-spacing: -0.065em; color: var(--w-ink); font-variant-numeric: tabular-nums; }
