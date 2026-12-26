@@ -57,9 +57,9 @@
     if (!el) return;
     const walk = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (n.nodeValue.indexOf(' \u00b7 ') < 0) continue;
+      if (n.nodeValue.indexOf(' \u00b7 ') < 0 && n.nodeValue.indexOf('TESTRIQ') < 0) continue;
       const p = n.parentNode && n.parentNode.nodeName;
-      if (p !== 'SCRIPT' && p !== 'STYLE' && p !== 'TEXTAREA') n.nodeValue = n.nodeValue.replace(/ \u00b7 /g, ', ');
+      if (p !== 'SCRIPT' && p !== 'STYLE' && p !== 'TEXTAREA') n.nodeValue = n.nodeValue.replace(/^TESTRIQ \u00b7 /, 'Testriq, ').replace('SYMETREE', 'Symetree').replace(/ \u00b7 /g, ', ');
     }
   }
 
@@ -120,11 +120,11 @@
     const art = $(':scope > .art, .cal-w .art', f);
     if (g.art && art && art.dataset.a === g.art.name && art.parentNode === f) fly(main, g.art.box, art, 460, 1);
     else if (art) play(art, [{ transform: 'translate(46px, 18px) rotate(5deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: 90 });
-    $$(':scope > :not(.art, .w-curtain)', f).forEach((el, i) => play(el, [{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 110 + i * 34 }));
+    $$(':scope > :not(.art, .w-curtain)', f).forEach((el, i) => play(el, [{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 50 + i * 30 }));
     const bar = $('.crumbbar', main);
-    if (bar) play(bar, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 120 });
+    if (bar) play(bar, [{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: 60 });
     const s = $('.sheet', main);
-    if (s) play(s, [{ transform: 'translateY(44px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, delay: 110 });
+    if (s) play(s, [{ transform: 'translateY(44px)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 360, delay: 20 });
   }
   function closing(main, l) {
     const back = $(l.from, main), to = back && boxOf(back);
@@ -141,7 +141,7 @@
   /* a tab: its blocks come in from the side you are moving towards */
   function arrive(main, side) {
     const els = $$(':scope > :not(footer, .fld, .sheet, .crumbbar, .w-curtain), :scope > .fld > :not(.rl, .art), :scope > .sheet > *', main).filter((el) => inView(boxOf(el))).slice(0, 9);
-    els.forEach((el, i) => play(el, [{ transform: side ? `translateX(${side * 26}px)` : 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: i * 28 }));
+    els.forEach((el, i) => play(el, [{ transform: side ? `translateX(${side * 26}px)` : 'translateY(16px)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 280, delay: i * 22 }));
     const art = $(':scope > .fld > .art', main);
     if (art) play(art, [{ transform: 'translate(46px, 18px) rotate(5deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 60 });
   }
@@ -197,6 +197,34 @@
     };
     requestAnimationFrame(step);
   }
+
+  /* day to night and back: a circle of the new paper grows from the switch, the colours change while it covers
+     the screen, then it fades. One flat shape, so a slow phone never has to repaint a moving picture */
+  window.TQLamp = (btn, next, go, after) => {
+    if (calm()) return false;
+    const r = boxOf(btn), x = r.left + r.width / 2, y = r.top + r.height / 2, c = doc.createElement('div');
+    c.className = 'w-lamp';
+    c.dataset.to = next;
+    c.setAttribute('aria-hidden', 'true');
+    c.style.left = x + 'px';
+    c.style.top = y + 'px';
+    doc.body.append(c);
+    const big = (Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) * 2 + 40) / 200;
+    const grow = c.animate([{ transform: 'scale(0)' }, { transform: `scale(${big.toFixed(2)})` }], { duration: 300, easing: 'cubic-bezier(0.45, 0, 0.8, 0.7)', fill: 'forwards' });
+    grow.onfinish = grow.oncancel = () => {
+      grow.onfinish = grow.oncancel = null;
+      go();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const fade = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
+        fade.onfinish = fade.oncancel = () => { c.remove(); after(); };
+      }));
+    };
+    return true;
+  };
+
+  /* the bar at the top turns solid once the page has moved under it */
+  let down = false;
+  addEventListener('scroll', () => { const d = scrollY > 6; if (d !== down) root.classList.toggle('is-down', down = d); }, { passive: true });
 
   /* ---------- small pieces of paper, when something is finished ---------- */
   function burst(x, y, n = 18) {
