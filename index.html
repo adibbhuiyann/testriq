@@ -6601,6 +6601,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       }
       const ai = d.assessment;
       if (!whole(ai)) throw part(ai);
+      learn(ai);
       const local = row.localAssessment || row.assessment;
       row.localAssessment = local;
       row.assessment = { ...ai, transcript: local?.transcript || "", local: false };
@@ -6608,6 +6609,11 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         ai.overall != null
           ? `${examinerFor(row.examinerId).name} marked your test: estimated speaking band ${fmtBand(ai.overall)}.`
           : "Not enough speech was captured to give a band. Answer in fuller sentences and try again.";
+    }
+    function learn(ai) {
+      try {
+        localStorage.setItem("tqReaders", ai.readings ? "2" : "1");
+      } catch {}
     }
     async function writing(row) {
       // the same answer to the same question gets the same marks again
@@ -6621,6 +6627,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       const d = await callAI(row.aiPayload, 125000);
       const ai = d.assessment;
       if (!whole(ai)) throw part(ai);
+      learn(ai);
       const local = row.localAssessment || row.assessment || {};
       row.localAssessment = local;
       const issues = [
@@ -6746,6 +6753,9 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         localStorage.setItem(KEY, JSON.stringify(l.slice(-10)));
       } catch {}
     };
+    // servers before 1.0.9 don't take reports: they stay on the phone until ours does
+    let able = false;
+    const takes = async (url) => able || (able = (await (await fetch(url, { credentials: "omit" })).json()).reports === true);
     let busy = false;
     async function flush() {
       const url = aiEndpoint();
@@ -6753,7 +6763,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       busy = true;
       let sent = false;
       try {
-        for (let l = load(); l.length; l = load()) {
+        for (let l = (await takes(url)) ? load() : []; l.length; l = load()) {
           const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", body: JSON.stringify({ action: "report", version: TQ.appVersion || "", ...l[0] }) });
           if (!r.ok && r.status !== 400) break;
           keep(l.slice(1));
@@ -6793,7 +6803,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         keep([...load(), { about, why: f.why.value, note: f.note.value.trim(), said: nameless(String(said || "")).slice(0, 1500) }]);
         TQ.closeSheet();
         TQNative.haptic("tap");
-        notify((await flush()) ? "Report sent. Thank you." : "Report saved. It is sent when you're online.");
+        notify((await flush()) ? "Report sent. Thank you." : navigator.onLine === false ? "Report saved. It is sent when you're online." : "Report saved. Testriq sends it by itself.");
       };
     }
     return { open, flush };
@@ -6868,9 +6878,17 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     }
     return lines.filter(Boolean);
   }
+  // servers before 1.0.9 have one reader; the last report says which one this is
+  const two = () => {
+    try {
+      return localStorage.getItem("tqReaders") === "2";
+    } catch {
+      return false;
+    }
+  };
   const pendingHTML = (r, kind) => {
     const t1 = r.aiPayload && r.aiPayload.task === "ielts-t1";
-    return `<section class="mkg" data-mk="${esc(r.id)}"><div class="mk-head"><h2>${kind === "writing" ? (t1 ? "Marking your report" : "Marking your essay") : "Marking your speaking test"}</h2><p>Two AI readers mark it on their own, then their bands are put together.</p></div><div class="mk-paper" aria-hidden="true">${markLines(r, kind)
+    return `<section class="mkg" data-mk="${esc(r.id)}"><div class="mk-head"><h2>${kind === "writing" ? (t1 ? "Marking your report" : "Marking your essay") : "Marking your speaking test"}</h2><p>${two() ? "Two AI readers mark it on their own, then their bands are put together." : `The AI examiner reads every ${kind === "writing" ? "line" : "answer"}, then marks the four criteria.`}</p></div><div class="mk-paper" aria-hidden="true">${markLines(r, kind)
       .map((l, i) => `<p style="--i:${i}"><span>${esc(l)}</span></p>`)
       .join("")}</div><ol class="mk-steps"><li class="is-on"><span>Sending your ${kind === "writing" ? "answer" : "answers"}</span> <i></i></li><li><span>Marking the four criteria</span></li></ol><p class="mk-clock" role="status"><b aria-hidden="true">0:00</b><span>It usually takes 10 to 40 seconds. You can leave this page. Your band will be in Results.</span></p></section>`;
   };
