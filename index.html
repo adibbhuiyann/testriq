@@ -1251,10 +1251,10 @@ window.TQNative = {
       return undefined;
     }
   },
-  /* the status bar's icons follow the page; the tab bar at the bottom is dark in both themes */
-  setBars: function (dark) {
+  /* the colours under the phone's status and navigation bars, so their icons stay readable */
+  setBars: function (dark, top, bottom) {
     var n = window.TestriqNative;
-    if (n && typeof n.setBars === "function") this.call("setBars", !!dark, typeof state !== "undefined" && state.theme === "dark");
+    if (n && typeof n.setBars === "function") this.call("setBars", !!dark, top, bottom);
     else this.call("setTheme", !!dark);
   },
   haptic: function (kind) {
@@ -2225,12 +2225,12 @@ function plan(a){const t=a.test,hi=state.nickname?', '+state.nickname:'',ex=exam
 window.showSpeaking=function(){stopExaminerVoice();const a=active;if(!a)return;if(a.live&&a.live.stage==='run')return renderLive(a);a.live={stage:'lobby',tok:(a.live&&a.live.tok)||0};renderLobby(a)};
 function renderLobby(a){const ex=examinerFor(a.examinerId),ielts=a.test.exam==='IELTS',t=a.test;
  const kinds=t.tasks?Object.entries(t.tasks.reduce((m,k)=>(m[k.type]=(m[k.type]||0)+1,m),{})).map(([k,n])=>({read:'Read aloud',repeat:'Repeat sentence',retell:'Retell lecture',asq:'Short answers',rts:'Respond to a situation'}[k]+(n>1?' ×'+n:''))):null;
- $('#modalBody').innerHTML=topbar()+`<div class="live-lobby"><div class="lobby-card"><div class="live-av big">${esc(ex.initials)}</div><div class="lobby-who"><small>${ielts?'Your examiner today':'Your speaking coach today'}</small><h2>${esc(ex.name)}</h2><p class="lobby-lead">${ielts?`${t.ielts?(t.ielts.p1&&t.ielts.p2&&t.ielts.p3?'The full test: Part 1 interview, Part 2 long turn with one minute to prepare, then Part 3 discussion.':t.ielts.p1?'Part 1: familiar questions about you, your home, work or studies and everyday topics.':t.ielts.p2?'Part 2: one minute to prepare, then speak for up to two minutes on the cue card.':'Part 3: deeper, more abstract discussion questions.'):'Three parts, like the real test: introduction, a one-minute talk on a topic card, then a discussion.'}`:'Timed tasks, just like the real PTE test.'}</p></div></div>${kinds?`<div class="infochips">${kinds.map(k=>`<span>${esc(k)}</span>`).join('')}</div>`:''}<ol class="lobby-steps">${ielts?`<li>${esc(ex.name.split(' ')[0])} listens and asks follow-up questions about what you actually said.</li><li>Speak naturally. When you finish and pause, ${a.examinerId==='jishad'?'she':'he'} moves on, or tap the microphone to finish early.</li><li>You get an estimated band out of 9 with feedback for each criterion.</li>`:`<li>Recordings start automatically after the prompt. Speak as soon as the microphone turns blue.</li><li>Repeat-sentence and lecture audio play once, as in the exam.</li><li>You get an estimated score out of 90 with feedback for each task.</li>`}</ol>${examinerPicker(a)}<p class="status" id="voiceStatus" role="status"></p><div class="actions lobby-go"><button class="btn ghost" id="testVoice">🔈 Test voice</button><button class="btn primary" id="startLive">Start ${ielts?'test':'practice'}</button></div></div>`;
+ $('#modalBody').innerHTML=topbar()+`<div class="live-lobby"><div class="lobby-card"><div class="live-av big">${esc(ex.initials)}</div><div class="lobby-who"><small>${ielts?'Your examiner today':'Your speaking coach today'}</small><h2>${esc(ex.name)}</h2><p class="lobby-lead">${ielts?`${t.ielts?(t.ielts.p1&&t.ielts.p2&&t.ielts.p3?'The full test: Part 1 interview, Part 2 long turn with one minute to prepare, then Part 3 discussion.':t.ielts.p1?'Part 1: familiar questions about you, your home, work or studies and everyday topics.':t.ielts.p2?'Part 2: one minute to prepare, then speak for up to two minutes on the cue card.':'Part 3: deeper, more abstract discussion questions.'):'Three parts, like the real test: introduction, a one-minute talk on a topic card, then a discussion.'}`:'Timed tasks, just like the real PTE test.'}</p></div></div>${kinds?`<div class="infochips">${kinds.map(k=>`<span>${esc(k)}</span>`).join('')}</div>`:''}<ol class="lobby-steps">${ielts?`<li>${esc(ex.name.split(' ')[0])} listens and asks follow-up questions about what you actually said.</li><li>Speak naturally. When you finish and pause, ${a.examinerId==='jishad'?'she':'he'} moves on, or tap the microphone to finish early.</li><li>You get an estimated band out of 9 with feedback for each criterion.</li>`:`<li>Recordings start automatically after the prompt. Speak as soon as the microphone turns blue.</li><li>Repeat-sentence and lecture audio play once, as in the exam.</li><li>You get an estimated score out of 90 with feedback for each task.</li>`}</ol>${examinerPicker(a)}<p class="status" id="voiceStatus" role="status"></p><div class="actions lobby-go"><button class="btn ghost" id="testVoice">Test voice</button><button class="btn primary" id="startLive">Start ${ielts?'test':'practice'}</button></div></div>`;
  bindExaminerPicker(a);
  $('#testVoice').onclick=()=>{const tag=$('#voiceStatus');if(tag)tag.textContent='Playing a short test. You should hear '+ex.name+'.';speak(`Hello, I am ${ex.name}. Can you hear me clearly?`)};
  $('#startLive').onclick=()=>beginLive(a)}
 function renderLive(a){const ex=examinerFor(a.examinerId),ielts=a.test.exam==='IELTS';
- $('#modalBody').innerHTML=topbar()+`<div class="live"><div class="live-head"><span class="tag" id="livePart"></span><span class="qtimer" id="qTimer"></span></div><div class="progress"><span id="liveBar" style="width:0"></span></div><div class="live-ex"><div class="live-av" id="liveAv">${esc(ex.initials)}</div><div><b>${esc(ex.name)}</b><span class="muted">${ielts?'IELTS examiner · judging live':'PTE speaking coach'}</span></div><span class="tq-wave ex" aria-hidden="true">${'<i></i>'.repeat(7)}</span></div>${ielts?`<div class="lj" id="liveJudge" ${state.liveJudge===false?'hidden':''} aria-live="polite"><div class="lj-top"><div class="lj-band"><small>Live band</small><b id="ljBand">—</b></div><div class="lj-bars">${[['fc','Fluency'],['lr','Vocabulary'],['gr','Grammar'],['pr','Pronunciation']].map(([k,l])=>`<span data-k="${k}"><em>${l}</em><i style="--v:0"></i><b>–</b></span>`).join('')}</div></div><p class="lj-tip info" id="ljTip">Speak naturally. ${esc(ex.name)} judges every answer as you go.</p></div>`:''}<div class="live-stage"><div id="cueCard" class="cue" hidden></div><div class="question examiner-subtitles live-caption" id="examinerCaption" aria-live="off"></div></div><p class="status" id="voiceStatus" role="status"></p><div class="live-transcript" id="liveText"></div><div id="typeBox" class="typebox" hidden><textarea id="typeAns" placeholder="Type your answer here…"></textarea><button class="btn primary" id="typeSend">Send answer</button></div><div class="live-mic"><span class="tq-wave you" aria-hidden="true">${'<i></i>'.repeat(11)}</span><button class="micbtn" id="liveMic" aria-label="Microphone">${MIC}</button><span id="micLabel" class="muted"></span></div></div>`;
+ $('#modalBody').innerHTML=topbar()+`<div class="live"><div class="live-head"><span class="tag" id="livePart"></span><span class="qtimer" id="qTimer"></span></div><div class="progress"><span id="liveBar" style="width:0"></span></div><div class="live-ex"><div class="live-av" id="liveAv">${esc(ex.initials)}</div><div><b>${esc(ex.name)}</b><span class="muted">${ielts?'IELTS examiner, marking as you speak':'PTE speaking coach'}</span></div><span class="tq-wave ex" aria-hidden="true">${'<i></i>'.repeat(7)}</span></div>${ielts?`<div class="lj" id="liveJudge" ${state.liveJudge===false?'hidden':''} aria-live="polite"><div class="lj-top"><div class="lj-band"><small>Live band</small><b id="ljBand">—</b></div><div class="lj-bars">${[['fc','Fluency'],['lr','Vocabulary'],['gr','Grammar'],['pr','Pronunciation']].map(([k,l])=>`<span data-k="${k}"><em>${l}</em><i style="--v:0"></i><b>–</b></span>`).join('')}</div></div><p class="lj-tip info" id="ljTip">Speak naturally. ${esc(ex.name)} judges every answer as you go.</p></div>`:''}<div class="live-stage"><div id="cueCard" class="cue" hidden></div><div class="question examiner-subtitles live-caption" id="examinerCaption" aria-live="off"></div></div><p class="status" id="voiceStatus" role="status"></p><div class="live-transcript" id="liveText"></div><div id="typeBox" class="typebox" hidden><textarea id="typeAns" placeholder="Type your answer here…"></textarea><button class="btn primary" id="typeSend">Send answer</button></div><div class="live-mic"><span class="tq-wave you" aria-hidden="true">${'<i></i>'.repeat(11)}</span><button class="micbtn" id="liveMic" aria-label="Microphone">${MIC}</button><span id="micLabel" class="muted"></span></div><button class="rp-link" type="button" data-report="live">Report the examiner</button></div>`;
  $('#liveMic').onclick=()=>micTap(a)}
 const setStatus=(m,warn)=>{const e=$('#voiceStatus');if(e){e.textContent=m||'';e.classList.toggle('live-warn',!!warn)}};
 function setMic(mode,label){const b=$('#liveMic');if(!b)return;b.className='micbtn '+mode;const l=$('#micLabel');if(l)l.textContent=label||''}
@@ -2614,12 +2614,14 @@ async function finishLive(a,tok,again){const L=a.live;if(window.TQRec)TQRec.end(
  if(!alive(a,tok))return;L.stage='done';addResult({exam:a.test.exam,skill:'Speaking',title:a.test.title,mode:'self',turns:[...a.turns],response:'',feedback:r.feedback,assessment:r.assessment});showReview(state.results[0])}
 
 /* ---------- speaking report ---------- */
+window.bandRuler=(s)=>typeof s==='number'&&s>=1&&s<=9?`<span class="rg" style="--s:${s}" aria-hidden="true"><i></i></span>`:'';
+window.nextBand=(c)=>c.next&&c.score<9?`<p class="nx"><b>Missing for band ${Math.floor(c.score)+1}:</b> ${esc(c.next)}</p>`:'';
 window.speakingReviewHTML=function(r){const local=localSpeakingReview(r),a=r.assessment,p90=a&&a.scale===90,fmtS=v=>v==null?'—':p90?String(Math.round(v)):Number(v).toFixed(1);
- return `<section class="speaking-report" id="speakingReport"><div class="report-banner"><div><div class="eyebrow">Result</div><h2>Speaking review</h2><p>${p90?'Coach':'Examiner'}: ${esc(examinerFor(r.examinerId).name)}</p><p>${a?(a.local?'Estimated from your answers · practice feedback':'Audio assessed · AI practice feedback'):'Local review · based on saved text'}</p></div><div class="band-tile"><span>${a?.overall!=null?(p90?'Estimated speaking score':'Estimated speaking band'):'Speaking band'}</span><strong>${a?.overall!=null?fmtS(a.overall):'—'}</strong><small>${a?.overall!=null?(p90?'Practice estimate / 90':'Practice estimate / 9'):'Not assessed'}</small></div></div>
+ return `<section class="speaking-report" id="speakingReport"><div class="report-banner"><div><div class="eyebrow">Result</div><h2>Speaking review</h2><p>${p90?'Coach':'Examiner'}: ${esc(examinerFor(r.examinerId).name)}</p><p>${a?(a.local?'Estimated from your answers on this phone':'Audio assessed by the AI examiner'):'Local review · based on saved text'}</p></div><div class="band-tile"><span>${a?.overall!=null?(p90?'Estimated speaking score':'Estimated speaking band'):'Speaking band'}</span><strong>${a?.overall!=null?fmtS(a.overall):'—'}</strong><small>${a?.overall!=null?(p90?'Practice estimate / 90':'Practice estimate / 9'):'Not assessed'}</small></div></div>
  <p class="report-disclaimer">${a?'AI estimates are practice guidance, not official '+(p90?'PTE':'IELTS')+' results.':'Not enough speech was captured for a score. Try again and answer in full sentences.'}</p>
  ${a?`<p class="report-summary">${esc(a.summary)}</p><span class="pill">${esc(a.confidence)} confidence</span>
  ${a.tasks?`<div class="panel" style="margin-top:14px"><h3>Task by task</h3>${a.tasks.map(t=>`<div class="setting"><div><b>${esc(t.label)}</b><small>${esc(t.detail)}</small></div><div class="minibar"><span style="width:${t.pct}%"></span></div></div>`).join('')}</div>`:''}
- <div class="criteria-grid">${a.criteria.map(c=>`<article class="panel"><div class="testtop"><b>${esc(c.label||criterionLabel(c.key))}</b><strong>${fmtS(c.score)}</strong></div><p>${esc(c.observation)}</p><small><b>Try this:</b> ${esc(c.practice)}</small></article>`).join('')}</div>`:''}
+ <div class="criteria-grid">${a.criteria.map(c=>`<article class="panel"><div class="testtop"><b>${esc(c.label||criterionLabel(c.key))}</b><strong>${p90||c.score==null?fmtS(c.score):String(+Number(c.score).toFixed(1))}</strong></div>${p90?'':bandRuler(c.score)}<p>${esc(c.observation)}</p>${nextBand(c)}<small><b>Try this:</b> ${esc(c.practice)}</small></article>`).join('')}</div>`:''}
  <div class="report-columns"><div class="panel"><h3>What’s working</h3><ul>${(a?.strengths||local.strengths).map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div><div class="panel"><h3>Where to improve</h3>${a?a.improvements.map(i=>`<div class="focus-item"><b>${esc(i.issue)}</b>${i.evidence?`<p><em>Evidence:</em> ${esc(i.evidence)}</p>`:''}<p>${esc(i.action)}</p></div>`).join(''):local.focus.map(i=>`<div class="focus-item"><b>${esc(i.issue)}</b><p>${esc(i.action)}</p></div>`).join('')}</div></div>
  <div class="panel"><h3>Your practice plan</h3><ol class="practice-plan">${(a?a.plan.map(p=>[p.day,p.task]):local.plan).map(([day,task])=>`<li><b>${esc(day)}</b><p>${esc(task)}</p></li>`).join('')}</ol></div>
  ${a?`<details class="report-limitations"><summary>Assessment limits & transcript</summary><ul>${a.limitations.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>${a.transcript?`<p class="passage">${esc(a.transcript)}</p>`:''}</details>`:''}
@@ -4422,10 +4424,10 @@ window.writingReviewHTML=function(r){if(r.assessment&&r.assessment.full){const a
  const t=tests.find(x=>x.id===r.testId)||{exam:r.exam,prompt:'',task:r.task};if(!r.assessment&&r.response){try{r.assessment=assessWriting(r.response,{...t,task:r.task||taskOf(t)});save()}catch{}}const a=r.assessment;
  if(!a)return `<div class="passage">${esc(r.response||'No response saved.')}</div>`;const nine=a.scale===9;
  const issues=(a.issues||[]),groups={grammar:'Grammar',spelling:'Spelling',punctuation:'Capitals & punctuation'};
- return `<section class="speaking-report"><div class="report-banner"><div><div class="eyebrow">Result</div><h2>${esc(a.task||'Writing')} feedback</h2><p>On-device assessment · ${a.confidence} confidence</p></div><div class="band-tile"><span>${nine?'Estimated band':'Estimated score'}</span><strong>${nine?Number(a.overall).toFixed(1):a.overall}</strong><small>${nine?'practice estimate / 9':'practice estimate / 90'}</small></div></div>
+ return `<section class="speaking-report"><div class="report-banner"><div><div class="eyebrow">Result</div><h2>${esc(a.task||'Writing')} feedback</h2><p>On-device assessment, ${a.confidence} confidence</p></div><div class="band-tile"><span>${nine?'Estimated band':'Estimated score'}</span><strong>${nine?Number(a.overall).toFixed(1):a.overall}</strong><small>${nine?'practice estimate / 9':'practice estimate / 90'}</small></div></div>
  <p class="report-summary">${esc(a.summary)}</p><div class="wstats big"><span><b>${a.stats.words}</b> words</span><span><b>${a.stats.paragraphs}</b> paragraphs</span><span><b>${a.stats.sentences}</b> sentences</span><span><b>${a.stats.linkers}</b> linking words</span></div>
  ${a.form===false?'<div class="explain bad"><b>Form requirement not met</b><p>In PTE, a response that breaks the form rule receives no points for the other traits.</p></div>':''}
- <div class="criteria-grid">${a.criteria.map(c=>`<article class="panel"><div class="testtop"><b>${esc(c.label)}</b><strong>${c.max?c.score+'<small>/'+c.max+'</small>':c.score}</strong></div><p>${esc(c.observation)}</p><small><b>Next step:</b> ${esc(c.practice)}</small></article>`).join('')}</div>
+ <div class="criteria-grid">${a.criteria.map(c=>`<article class="panel"><div class="testtop"><b>${esc(c.label)}</b><strong>${c.max?c.score+'<small>/'+c.max+'</small>':c.score}</strong></div>${c.max?'':bandRuler(c.score)}<p>${esc(c.observation)}</p>${nextBand(c)}<small><b>Next step:</b> ${esc(c.practice)}</small></article>`).join('')}</div>
  ${issues.length?`<div class="panel"><h3>Corrections (${issues.length})</h3><ul class="fixlist">${issues.slice(0,15).map(x=>`<li><span class="tagk k-${x.kind}">${groups[x.kind]||x.kind}</span><s>${esc(x.excerpt)}</s> <b>${esc(x.fix)}</b><small>${esc(x.why)}</small></li>`).join('')}</ul></div>`:`<div class="panel"><h3>Corrections</h3><p>No common grammar, spelling or capitalisation errors were detected. A human teacher may still find subtler issues.</p></div>`}
  <div class="report-columns" style="margin-top:12px"><div class="panel"><h3>What’s working</h3><ul>${a.strengths.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div><div class="panel"><h3>Focus next</h3>${a.improvements.map(i=>`<div class="focus-item"><b>${esc(i.issue)}</b><p>${esc(i.action)}</p></div>`).join('')}</div></div>
  <div class="panel"><h3>Your response</h3><div class="passage marked">${marked(r.response,issues)}</div></div>
@@ -4835,27 +4837,38 @@ window.TQ_SPEAKING={"frames":[["Work or studies",["Are you working or studying a
       );
     }
   };
+  /* the colours right under the phone's status bar and navigation bar: the page's field, the tab bar, or paper */
+  function barColours() {
+    const w = document.getElementById("welcome"), root = getComputedStyle(document.documentElement), v = (n) => root.getPropertyValue(n).trim();
+    if (document.getElementById("splash")) return [v("--wl-night"), v("--wl-night")];
+    if (w && !w.hidden) return [v("--wl-night"), v("--wl-sheet")];
+    const paper = getComputedStyle(document.body).backgroundColor;
+    if ($("#practice").open || !matchMedia("(max-width: 850px)").matches) return [paper, paper];
+    const bg = (q) => { const el = document.querySelector(q); return el ? getComputedStyle(el).backgroundColor : ""; };
+    const see = (c) => c && !/^(transparent|rgba\(.*, 0\))$/.test(c);
+    const head = bg("header"), field = bg("#main .fld, #main .crumbbar, #main .profilehero"); // on Home the header lets the field show through
+    return [see(head) ? head : see(field) ? field : paper, bg(".bottomnav") || paper];
+  }
+  const barHex = (c) => {
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+    const m = (c.match(/[\d.]+/g) || []).map(Number), k = /^color\(/.test(c) ? 255 : 1;
+    if (m.length < 3 || m[3] === 0) return state.theme === "dark" ? "#0e1108" : "#fbf9f1";
+    return "#" + m.slice(0, 3).map((x) => Math.round(x * k).toString(16).padStart(2, "0")).join("");
+  };
   /* true when the bar at the top of the screen is dark, so the phone draws light status icons on it */
-  function barsDark() {
-    const w = document.getElementById("welcome");
-    if (document.getElementById("splash") || (w && !w.hidden)) return true;
-    const c = topColour(), m = (c.match(/[\d.]+/g) || []).map(Number), k = /^color\(/.test(c) ? 255 : 1;
-    return m.length > 2 ? (m[0] * 299 + m[1] * 587 + m[2] * 114) * k < 128000 : state.theme === "dark";
+  function barsDark(c = barHex(barColours()[0])) {
+    return [1, 3, 5].reduce((n, at, i) => n + parseInt(c.slice(at, at + 2), 16) * [299, 587, 114][i], 0) < 140000;
   }
-  /* the colour right under the status bar: the page's field, or paper */
-  function topColour() {
-    const box = !$("#practice").open && matchMedia("(max-width: 850px)").matches && document.querySelector("#main .fld, #main .crumbbar, #main .profilehero");
-    return getComputedStyle(box || document.body).backgroundColor;
-  }
-  /* the phone's own bars and the browser's toolbar follow the page: its colour field, or paper */
+  /* the phone's own bars and the browser's toolbar follow the page */
   let barsWas = "";
   function bars() {
-    const dark = barsDark(), c = topColour();
+    const [top, bottom] = barColours().map(barHex);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && c) meta.content = c;
-    if (barsWas === String(dark)) return;
-    barsWas = String(dark);
-    TQNative.setBars(dark);
+    if (meta) meta.content = top;
+    const now = [top, bottom, state.theme].join();
+    if (barsWas === now) return;
+    barsWas = now;
+    TQNative.setBars(state.theme === "dark", top, bottom);
   }
   TQ.bars = bars;
   TQ.barsDark = barsDark;
@@ -6186,7 +6199,7 @@ ${up ? "" : `<button type="button" class="wl-link wl-forgot" data-wl="reset">For
 ${w.strengths?.length ? `<h3>What went well</h3><ul>${w.strengths.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
 ${w.priorities?.length ? `<h3>Priorities for next week</h3><ul>${w.priorities.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}
 ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.nextWeek.map((d) => `<li><b>${esc(d.day)}</b><p>${esc(d.task)}</p></li>`).join("")}</ol>` : ""}
-<p class="report-disclaimer">A practice estimate from your week in Testriq, not an official IELTS result.</p>
+<p class="report-disclaimer">A practice estimate from your week in Testriq, not an official IELTS result.</p>${w.source === "ai" ? reportLink("weekly") : ""}
 <div class="sheet-actions"><button class="btn primary" data-sheet-close>${fresh ? `Start week ${w.week + 1}` : "Close"}</button></div></div>`;
   }
   TQ.weeklyHTML = weeklyHTML;
@@ -6479,6 +6492,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
   // Marking can take up to about 85 s on the server (it tries several Gemini models in turn), so the
   // app waits longer than that. The clock stops as soon as the server starts answering, so a reply is
   // never cut off half-way, and a reply that arrives without a report is asked for once more.
+  const netError = (m) => Object.assign(Error(m), { code: "NET" });
   async function callAI(body, ms) {
     const url = aiEndpoint();
     if (!url) throw Error("The AI examiner isn't connected.");
@@ -6503,14 +6517,14 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         clearTimeout(to);
         const midReply = !!r;
         if (midReply && attempt === 1 && Date.now() - started < ms - 20000) continue;
-        if (e.name === "AbortError") throw Error("The AI examiner took too long to answer.");
+        if (e.name === "AbortError") throw Object.assign(Error("The AI examiner took too long to answer."), { code: "SLOW" });
         if (!midReply && e instanceof TypeError && state.aiUrl && CFG.aiUrl && state.aiUrl !== CFG.aiUrl && url === state.aiUrl) {
           // The custom address from Settings can't be reached. Go back to the built-in one.
           state.aiUrl = "";
           save();
           return callAI(body, Math.max(15000, ms - (Date.now() - started)));
         }
-        if (e instanceof TypeError || midReply) throw Error(midReply ? "The connection dropped while the AI examiner was answering." : navigator.onLine === false ? "You're offline. Connect to the internet and try again." : "Can't reach the AI examiner. Check your internet, then tap Test again.");
+        if (e instanceof TypeError || midReply) throw netError(midReply ? "The connection dropped while the AI examiner was answering." : navigator.onLine === false ? "You're offline. Connect to the internet and try again." : "Can't reach the AI examiner. Check your internet connection.");
         throw e;
       }
       let d = null;
@@ -6521,7 +6535,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         const msg = String((d && d.error) || "");
         const code = (d && d.code) || "";
         if (/^(KEY_INVALID|KEY_BLOCKED|QUOTA|NO_MODEL|SLOW)$/.test(code)) throw Object.assign(Error(msg), { code });
-        throw Error(
+        throw Object.assign(Error(
           r.status === 503 && /GEMINI_KEY/.test(msg)
             ? "The AI examiner has no Gemini key yet. Add GEMINI_KEY to the Worker in Cloudflare."
             : r.status === 403
@@ -6531,7 +6545,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
               : r.status >= 500 && !msg
                 ? `The AI examiner is busy right now (error ${r.status}). Try again in a minute.`
                 : msg ? "The AI examiner couldn't finish (" + msg.slice(0, 80) + ")." : "The AI examiner couldn't finish.",
-        );
+        ), { code: r.status === 403 ? "REFUSED" : r.status === 429 && d && d.limit ? "LIMIT" : "BUSY" });
       }
       if (wantsReport && !(d && d.assessment)) {
         if (attempt === 1 && Date.now() - started < ms - 20000) continue;
@@ -6549,22 +6563,44 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
       if (mb) mb.scrollTop = y;
     }
   }
-  async function runJudge(row) {
-    row.aiPending = true;
-    row.aiError = "";
-    try {
+  /* ---- marking: answers wait their turn, go on after the app was closed, and are tried again by themselves ---- */
+  const Marking = (() => {
+    const WAIT = [40, 150, 600, 1800, 3600, 3 * 3600, 6 * 3600, 12 * 3600]; // seconds between tries
+    const jobs = new Map(); // row id -> { at, stage, part }
+    const text = (v) => String(v || "").replace(/\s+/g, " ").trim();
+    // Google refills the free allowance at midnight in California, Testriq's own daily limits reset at midnight GMT
+    const refill = (zone) => {
+      const p = {};
+      new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", hour: "numeric", minute: "numeric" }).formatToParts(new Date()).forEach((x) => (p[x.type] = Number(x.value)));
+      return Date.now() + (1440 - (p.hour * 60 + p.minute)) * 6e4 + (4 + Math.random() * 20) * 6e4; // spread out, so phones don't all ask in the same minute
+    };
+    function plan(row, e) {
+      const n = (row.aiTries = (row.aiTries || 0) + 1);
+      const never = /^(KEY_INVALID|KEY_BLOCKED|REFUSED)$/.test(e.code || "") || n > 12 || Date.now() - new Date(row.date) > 7 * 864e5;
+      if (never) return (row.aiNext = 0);
+      const at = Date.now() + WAIT[Math.min(n, WAIT.length) - 1] * 1000;
+      row.aiNext = e.code === "QUOTA" ? Math.min(refill("America/Los_Angeles"), Math.max(at, Date.now() + 36e5)) : e.code === "LIMIT" ? refill("UTC") : at;
+      row.aiSoon = e.code !== "QUOTA" && e.code !== "LIMIT"; // worth another try as soon as the app opens or the internet is back
+    }
+    const whole = (ai) => ai && Array.isArray(ai.criteria) && ai.criteria.length === 4;
+    const part = (ai) => Error(`The AI examiner sent an incomplete report (${!ai ? "no report" : "criteria " + (Array.isArray(ai.criteria) ? ai.criteria.length : typeof ai.criteria)}).`);
+
+    async function speaking(row, job) {
       let d = null;
       if (TQ.judgeWithVoice && state.voiceMarking !== false) {
         try {
-          d = await TQ.judgeWithVoice(row, 110000);
-          if (d && (!d.assessment || !Array.isArray(d.assessment.criteria) || d.assessment.criteria.length !== 4)) d = null;
+          d = await TQ.judgeWithVoice(row, 110000, (stage, p) => step(row, stage, p));
+          if (d && !whole(d.assessment)) d = null;
         } catch (e) {
           d = null;
         }
       }
-      if (!d) d = await callAI(row.aiPayload, 125000);
+      if (!d) {
+        step(row, "read");
+        d = await callAI(row.aiPayload, 125000);
+      }
       const ai = d.assessment;
-      if (!ai || !Array.isArray(ai.criteria) || ai.criteria.length !== 4) throw Error(`The AI examiner sent an incomplete report (${!ai ? "no report" : "criteria " + (Array.isArray(ai.criteria) ? ai.criteria.length : typeof ai.criteria)}).`);
+      if (!whole(ai)) throw part(ai);
       const local = row.localAssessment || row.assessment;
       row.localAssessment = local;
       row.assessment = { ...ai, transcript: local?.transcript || "", local: false };
@@ -6572,22 +6608,19 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         ai.overall != null
           ? `${examinerFor(row.examinerId).name} marked your test: estimated speaking band ${fmtBand(ai.overall)}.`
           : "Not enough speech was captured to give a band. Answer in fuller sentences and try again.";
-      TQNative.haptic("success");
-    } catch (e) {
-      row.aiError = e.message;
     }
-    row.aiPending = false;
-    save();
-    refreshReview(row);
-    if (!row.aiError && page !== "settings") render();
-  }
-  async function runWriting(row) {
-    row.aiPending = true;
-    row.aiError = "";
-    try {
+    async function writing(row) {
+      // the same answer to the same question gets the same marks again
+      const same = state.results.find((x) => x !== row && x.skill === "Writing" && x.assessment?.source === "ai" && x.assessment.readings?.n > 1 && text(x.response) === text(row.response) && x.aiPayload?.prompt === row.aiPayload.prompt);
+      if (same) {
+        row.assessment = { ...JSON.parse(JSON.stringify(same.assessment)), again: true };
+        await new Promise((ok) => setTimeout(ok, 900));
+        return;
+      }
+      setTimeout(() => step(row, "read"), 700);
       const d = await callAI(row.aiPayload, 125000);
       const ai = d.assessment;
-      if (!ai || !Array.isArray(ai.criteria) || ai.criteria.length !== 4) throw Error(`The AI examiner sent an incomplete report (${!ai ? "no report" : "criteria " + (Array.isArray(ai.criteria) ? ai.criteria.length : typeof ai.criteria)}).`);
+      if (!whole(ai)) throw part(ai);
       const local = row.localAssessment || row.assessment || {};
       row.localAssessment = local;
       const issues = [
@@ -6607,26 +6640,174 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
         rewrite: ai.rewrite || "",
         vocabulary: Array.isArray(ai.vocabulary) ? ai.vocabulary : [],
         confidence: ai.confidence || local.confidence,
+        readings: ai.readings || null,
       };
-      TQNative.haptic("success");
-    } catch (e) {
-      row.aiError = e.message;
     }
-    row.aiPending = false;
-    save();
-    refreshReview(row);
-  }
+    function step(row, stage, p) {
+      const job = jobs.get(row.id);
+      if (!job) return;
+      job.stage = stage;
+      job.part = p || 0;
+      paint();
+    }
+    // the waiting page: the clock and the step that is really going on
+    function paint() {
+      const box = document.querySelector(".mkg[data-mk]");
+      if (!box) return;
+      const job = [...jobs].find(([id]) => String(id) === box.dataset.mk)?.[1];
+      if (!job) return;
+      const s = Math.max(0, Math.round((Date.now() - job.at) / 1000));
+      const clock = box.querySelector(".mk-clock b"), note = box.querySelector(".mk-clock span"), order = ["send", "read"];
+      if (clock) clock.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      if (note && s > 50 && !note.dataset.slow) {
+        note.dataset.slow = "1";
+        note.textContent = "This is taking longer than usual, but it is still working. You can leave this page.";
+      }
+      box.querySelectorAll(".mk-steps li").forEach((li, i) => {
+        const now = order.indexOf(job.stage);
+        li.className = i < now ? "is-done" : i === now ? "is-on" : "";
+        const pct = li.querySelector("i");
+        if (pct) pct.textContent = job.stage === "send" && i === 0 && job.part > 0.02 && job.part < 1 ? Math.round(job.part * 100) + "%" : "";
+      });
+    }
+    setInterval(() => !document.hidden && jobs.size && paint(), 1000);
+
+    async function run(row) {
+      if (!row || !row.aiPayload || jobs.has(row.id)) return;
+      jobs.set(row.id, { at: Date.now(), stage: "send", part: 0 });
+      row.aiPending = true;
+      row.aiError = "";
+      let ok = false;
+      try {
+        await (row.skill === "Writing" ? writing(row) : speaking(row));
+        row.aiNext = row.aiTries = 0;
+        ok = true;
+      } catch (e) {
+        row.aiError = e.message;
+        plan(row, e);
+      }
+      jobs.delete(row.id);
+      row.aiPending = false;
+      save();
+      const watching = TQ.reviewing === row.id && $("#practice")?.open;
+      refreshReview(row);
+      if (ok) {
+        TQNative.haptic("success");
+        if (!watching && row.assessment?.overall != null) notify(`Your ${row.skill.toLowerCase()} test is marked: band ${fmtBand(row.assessment.overall)}.`);
+      }
+      if (ok && page !== "settings") render();
+    }
+    // Every half minute, when the phone is back online and when the app is opened again: the next answer that is waiting.
+    // Never during a live speaking test, which needs the examiner for itself.
+    function next() {
+      if (document.hidden || navigator.onLine === false || jobs.size || !aiEndpoint()) return;
+      if (active?.live && active.live.stage !== "done" && $("#practice")?.open) return;
+      const row = state.results.find((r) => r.aiPayload && (r.aiPending || (r.aiNext && r.aiNext <= Date.now())));
+      if (row) run(row);
+    }
+    setInterval(next, 30000);
+    const wake = () => {
+      state.results.forEach((r) => {
+        if (r.aiPending && !r.aiPayload) r.aiPending = false;
+        if (r.aiSoon && r.aiNext) r.aiNext = Date.now();
+      });
+      next();
+    };
+    setTimeout(wake, 3000);
+    document.addEventListener("visibilitychange", () => !document.hidden && setTimeout(next, 1500));
+    window.addEventListener("online", () => setTimeout(wake, 1500));
+    return { run, next, job: (id) => jobs.get(id) };
+  })();
+  TQ.marking = Marking;
   TQ.retryAI = (id) => {
     const row = state.results.find((r) => String(r.id) === String(id));
     if (!row || !row.aiPayload) return;
-    if (row.skill === "Writing") runWriting(row);
-    else runJudge(row);
+    Marking.run(row);
     refreshReview(row);
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ai-retry]");
     if (b) TQ.retryAI(b.dataset.aiRetry);
   });
+
+  /* ---- a learner can report what the AI said, without leaving the app ---- */
+  const Reports = (() => {
+    const KEY = "tqReports";
+    const WHY = [["offensive", "It is offensive or upsetting"], ["wrong", "It is wrong or misleading"], ["unfair", "The band looks unfair"], ["other", "Something else"]];
+    const load = () => {
+      try {
+        return JSON.parse(localStorage.getItem(KEY) || "[]");
+      } catch {
+        return [];
+      }
+    };
+    const keep = (l) => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(l.slice(-10)));
+      } catch {}
+    };
+    let busy = false;
+    async function flush() {
+      const url = aiEndpoint();
+      if (busy || !url || !load().length || navigator.onLine === false) return false;
+      busy = true;
+      let sent = false;
+      try {
+        for (let l = load(); l.length; l = load()) {
+          const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit", body: JSON.stringify({ action: "report", version: APPV, ...l[0] }) });
+          if (!r.ok && r.status !== 400) break;
+          keep(l.slice(1));
+          sent = r.ok;
+        }
+      } catch {}
+      busy = false;
+      return sent;
+    }
+    setTimeout(flush, 9000);
+    window.addEventListener("online", () => setTimeout(flush, 3000));
+    function open(about, said) {
+      // the live test waits while the report is written
+      const L = about === "live" && active?.live;
+      if (L && L.pause && !L.paused) {
+        L.pause();
+        const t = setInterval(() => {
+          if (document.querySelector("#tqSheet")?.classList.contains("open")) return;
+          clearInterval(t);
+          setTimeout(() => active?.live === L && L.paused && $("#quitConfirm")?.hidden !== false && L.resume(), 500);
+        }, 400);
+      }
+      const body = TQ.openSheet(
+        `<form class="rp"><h2>${about === "live" ? "Report the examiner" : "Report this feedback"}</h2><p class="rp-note">Your report goes to the people who make Testriq, with the AI's words but without your name.</p><fieldset><legend>What is wrong?</legend>${WHY.filter(([k]) => about !== "live" || k !== "unfair")
+          .map(([k, l]) => `<label class="rp-row"><input type="radio" name="why" value="${k}" required><span>${l}</span></label>`)
+          .join("")}</fieldset><label class="rp-more"><span>Anything to add?</span><textarea name="note" rows="3" maxlength="500" placeholder="You can leave this empty"></textarea></label><button class="btn primary" type="submit">Send report</button></form>`,
+      );
+      body.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        keep([...load(), { about, why: f.why.value, note: f.note.value.trim(), said: String(said || "").slice(0, 1500) }]);
+        TQ.closeSheet();
+        TQNative.haptic("tap");
+        notify((await flush()) ? "Report sent. Thank you." : "Report saved. It is sent when you're online.");
+      };
+    }
+    return { open, flush };
+  })();
+  TQ.reportAI = Reports.open;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-report]");
+    if (!b) return;
+    const about = b.dataset.report;
+    let said = "";
+    if (about === "live") said = (active?.live?.log || []).slice(-4).map((x) => x.tr?.q).filter(Boolean).join(" | ");
+    else if (about === "weekly") said = (document.querySelector("#tqSheetBody")?.innerText || "").slice(0, 1200);
+    else {
+      const a = state.results.find((r) => String(r.id) === b.dataset.id)?.assessment;
+      if (a) said = `Band ${a.overall}. ${(a.criteria || []).map((c) => `${c.key} ${c.score}: ${c.observation}`).join(" ")} ${a.summary || ""}`;
+    }
+    Reports.open(about, said);
+  });
+  const reportLink = (about, id) => `<button class="rp-link" type="button" data-report="${about}"${id ? ` data-id="${esc(id)}"` : ""}>${about === "live" ? "Report the examiner" : "Report this feedback"}</button>`;
+  TQ.reportLink = reportLink;
 
   const goalBefore = () => {
     const p = Goal.plan();
@@ -6653,7 +6834,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     }
     baseAddResult(r);
     const row = state.results[0];
-    if (job) (job[0] === "speaking" ? runJudge : runWriting)(row);
+    if (job) Marking.run(row);
     if (wasComplete === false && goalBefore() === true) {
       setTimeout(() => {
         TQ.celebrate();
@@ -6668,15 +6849,48 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     return baseShowReview(r);
   };
 
+  // the learner's own words on paper while the examiner reads them
+  function markLines(r, kind) {
+    const said = kind === "writing" ? r.response : (r.aiPayload?.answers || []).map((a) => a.answer).join(" ");
+    const lines = [""];
+    for (const w of String(said || "").replace(/\s+/g, " ").trim().split(" ")) {
+      if ((lines[lines.length - 1] + " " + w).length > 38) {
+        if (lines.length > 6) break;
+        lines.push("");
+      }
+      lines[lines.length - 1] = (lines[lines.length - 1] + " " + w).trim();
+    }
+    return lines.filter(Boolean);
+  }
   const pendingHTML = (r, kind) => {
-    const ex = examinerFor(r.examinerId || state.examinerId);
-    const crit = kind === "writing" ? ["Task response", "Coherence & cohesion", "Lexical resource", "Grammar"] : ["Fluency & coherence", "Lexical resource", "Grammar", "Pronunciation"];
-    return `<section class="speaking-report ai-pending"><div class="report-banner"><div><div class="eyebrow">Marking</div><h2>${kind === "writing" ? "The AI examiner is reading your answer" : esc(ex.name) + " is assessing your test"}</h2><p>Checking each criterion against the IELTS band descriptors. This usually takes 10–40 seconds. You can wait here or come back later.</p></div><div class="band-tile shimmer"><span>${kind === "writing" ? "Writing band" : "Speaking band"}</span><strong><i class="dots"><b></b><b></b><b></b></i></strong><small>marking…</small></div></div><div class="ai-steps">${crit.map((c, i) => `<span style="--d:${i * 0.45}s">${c}</span>`).join("")}</div></section>`;
+    const t1 = r.aiPayload && r.aiPayload.task === "ielts-t1";
+    return `<section class="mkg" data-mk="${esc(r.id)}"><div class="mk-head"><h2>${kind === "writing" ? (t1 ? "Marking your report" : "Marking your essay") : "Marking your speaking test"}</h2><p>Two AI readers mark it on their own, then their bands are put together.</p></div><div class="mk-paper" aria-hidden="true">${markLines(r, kind)
+      .map((l, i) => `<p style="--i:${i}"><span>${esc(l)}</span></p>`)
+      .join("")}</div><ol class="mk-steps"><li class="is-on"><span>Sending your ${kind === "writing" ? "answer" : "answers"}</span> <i></i></li><li><span>Marking the four criteria</span></li></ol><p class="mk-clock" role="status"><b aria-hidden="true">0:00</b><span>It usually takes 10 to 40 seconds. You can leave this page, the band will be in Results.</span></p></section>`;
+  };
+  const soon = (at) => {
+    const m = Math.max(1, Math.round((at - Date.now()) / 6e4));
+    return m < 2 ? "in about a minute" : m < 55 ? `in about ${m} minutes` : m < 90 ? "in about an hour" : `in about ${Math.round(m / 60)} hours`;
   };
   const errorHTML = (r) =>
     r.aiError
-      ? `<div class="ai-error"><b>${ICON.info} The AI examiner couldn't mark this attempt</b><p>${esc(r.aiError)} The band below is the on-device estimate.</p>${r.aiPayload ? `<button class="btn primary small" data-ai-retry="${r.id}">Try AI marking again</button>` : ""}</div>`
+      ? `<div class="ai-error"><b>The AI examiner hasn't marked this yet</b><p>${esc(r.aiError)} ${r.aiNext ? `Testriq tries again by itself ${soon(r.aiNext)}${r.aiSoon ? " or when you next open the app" : ""}. ` : ""}Until then, the band below is the estimate made on your phone.</p>${r.aiPayload ? `<button class="btn primary small" data-ai-retry="${r.id}">Try now</button>` : ""}</div>`
       : "";
+  // how the band was reached: honest about one reader, two readers, or readers who disagreed
+  const readersHTML = (a) => {
+    const x = a && a.readings;
+    if (!x || !x.n || a.overall == null) return "";
+    const lo = fmtBand(x.low), hi = fmtBand(x.high);
+    return `<p class="rd">${
+      x.n === 1
+        ? "Only one AI reader was free this time, so take the band as a rough guide."
+        : lo === hi
+          ? `${x.n === 2 ? "Both" : "All three"} AI readers gave band ${lo}.`
+          : x.n === 2
+            ? `Two AI readers marked it on their own. One gave band ${lo}, the other ${hi}.`
+            : `The first two AI readers disagreed, so a third one decided. Their bands went from ${lo} to ${hi}.`
+    }${a.again ? " You sent the same answer before, so it has the same marks." : ""}</p>`;
+  };
   const baseSpeakingReview = window.speakingReviewHTML;
   window.speakingReviewHTML = function (r) {
     if (r.aiPending) return pendingHTML(r, "speaking");
@@ -6684,10 +6898,10 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     const a = r.assessment;
     const byDevice = a && a.source === "device-judge";
     if (byDevice)
-      html = html.replace("Estimated from your answers · practice feedback", `Judged live by ${esc(examinerFor(r.examinerId || state.examinerId).name)} on the four IELTS criteria`);
+      html = html.replace("Estimated from your answers on this phone", `Judged live by ${esc(examinerFor(r.examinerId || state.examinerId).name)} on the four IELTS criteria`);
     if (a && (byDevice || /ai/.test(a.source || ""))) {
       html = html.replace(
-        "Audio assessed · AI practice feedback",
+        "Audio assessed by the AI examiner",
         a.source === "audio-ai" ? "Audio assessed by the AI examiner" : "Marked by the AI examiner on the IELTS band descriptors",
       );
       let extra = "";
@@ -6701,7 +6915,8 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
           .map((v, i) => `<i style="--h:${Math.max(0.06, (v - 2) / 7).toFixed(3)}" title="After answer ${i + 1}: band ${fmtBand(v)}"><b>${fmtBand(v)}</b></i>`)
           .join("")}</div><small class="muted">The live estimate after each answer. It settles as the examiner hears more of your English.</small></div>`;
       if (r.localAssessment?.overall != null) extra += `<p class="muted tiny">Live on-device estimate for comparison: ${fmtBand(r.localAssessment.overall)}</p>`;
-      html = html.replace('<div class="report-columns">', extra + '<div class="report-columns">');
+      html = html.replace('<div class="report-columns">', extra + '<div class="report-columns">').replace('<div class="criteria-grid">', readersHTML(a) + '<div class="criteria-grid">');
+      if (!byDevice) html += reportLink("speaking", r.id);
     }
     return errorHTML(r) + html;
   };
@@ -6711,7 +6926,7 @@ ${w.nextWeek?.length ? `<h3>Next week's plan</h3><ol class="practice-plan">${w.n
     let html = baseWritingReview(r);
     const a = r.assessment;
     if (a && a.source === "ai") {
-      html = html.replace("On-device assessment", "Marked by the AI examiner");
+      html = html.replace("On-device assessment", "Marked by the AI examiner").replace('<div class="criteria-grid">', readersHTML(a) + '<div class="criteria-grid">') + reportLink("writing", r.id);
       if (a.rewrite)
         html = html.replace(
           '<div class="report-columns"',
@@ -8731,7 +8946,44 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
   }
   // One recording for the whole test (the answers in order, 0.8 s apart) keeps the upload small
   // and the server's work light. Up to 2 minutes: the long turn first, then the other answers.
-  TQ.judgeWithVoice = async function (row, ms) {
+  function postForm(fd, ms, tell) {
+    return new Promise((ok, no) => {
+      const x = new XMLHttpRequest();
+      let t = 0;
+      const guard = (after) => {
+        clearTimeout(t);
+        t = setTimeout(() => x.abort(), after);
+      };
+      x.open("POST", aiEndpoint());
+      if (atLeast(workerVer, "1.0.3")) {
+        x.setRequestHeader("X-Testriq-Device", devId);
+        x.setRequestHeader("X-Testriq-App", "testriq/" + APPV);
+      }
+      x.upload.onprogress = (e) => {
+        guard(25000);
+        if (e.lengthComputable && tell) tell("send", e.loaded / e.total);
+      };
+      x.upload.onload = () => {
+        guard(ms);
+        if (tell) tell("read");
+      };
+      x.onload = () => {
+        clearTimeout(t);
+        let d = {};
+        try {
+          d = JSON.parse(x.responseText);
+        } catch {}
+        ok({ ok: x.status >= 200 && x.status < 300, status: x.status, d });
+      };
+      x.onerror = x.onabort = () => {
+        clearTimeout(t);
+        no(Error("voice upload failed"));
+      };
+      guard(25000);
+      x.send(fd);
+    });
+  }
+  TQ.judgeWithVoice = async function (row, ms, tell) {
     if (!row || row.skill !== "Speaking" || !row.aiPayload) return null;
     if (!Rec.byRow.has(row.id) && Rec.pending) {
       Rec.byRow.set(row.id, Rec.pending);
@@ -8768,16 +9020,9 @@ ${session.shown ? `<p class="muted rv-ask">How well did you remember it?</p><div
     fd.append("payload", JSON.stringify(row.aiPayload));
     fd.append("audio", wavFromPCM(all, RATE), "answers.wav");
     fd.append("audioMeta", JSON.stringify(meta));
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), ms || 110000);
-    try {
-      const r = await fetch(aiEndpoint(), { method: "POST", body: fd, signal: ctl.signal, credentials: "omit" });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.assessment) throw Error(d.error || "voice marking failed");
-      return d;
-    } finally {
-      clearTimeout(to);
-    }
+    const { ok, d } = await postForm(fd, ms || 110000, tell);
+    if (!ok || !d.assessment) throw Error(d.error || "voice marking failed");
+    return d;
   };
 
   /* ---------------------------------------------------------------- server: identify this app and device (for fair daily limits) */

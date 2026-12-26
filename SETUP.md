@@ -178,10 +178,9 @@ To hide a button you don't want, set `googleSignIn` or `facebookSignIn` to `fals
    - Ads: **No**. App access: **All functionality is available without special access** (guest mode).
    - Content rating questionnaire: Education/Reference. Target audience: **13+** (not designed for children).
    - Data safety (what the app does):
-     - *Personal info → Email address, Name*: collected, optional (only with an account), for **Account management**; encrypted in transit; users can request deletion.
-     - *Audio → Voice or sound recordings*: **collected** (IELTS speaking answers are sent to the AI examiner for pronunciation marking), **optional** (Settings → "Mark my pronunciation from my voice"), purpose **App functionality**; not shared (Google Gemini processes it for you as a service provider); encrypted in transit; deleted after marking.
-     - *App activity → Other user-generated content* (answers sent for AI marking): collected for **App functionality**; encrypted in transit.
-     - *Device or other IDs*: **collected** (a random ID made by the app, used to share the free AI marks fairly), purpose **Fraud prevention, security, and compliance**; not shared.
+     - *Collected and shared*: **Audio → Voice or sound recordings** and **App activity → Other user-generated content** (the answers, and the reports about AI feedback). They go to Google's Gemini API for marking; on its free plan Google may use them to improve its products, which Play counts as sharing.
+     - *Collected only*: **Personal info → Name, Email address, User IDs**, **Location → Approximate location** (country, from the internet address, in the daily totals), **App activity → App interactions** (anonymous usage counts), **Device or other IDs** (a random ID made by the app, used to share the free AI marks fairly).
+     - Encrypted in transit: **yes**. Users can ask for deletion: **yes**.
      - Microphone use is declared automatically from the app's permissions.
      - Account deletion URL: `https://adibbhuiyann.github.io/testriq/privacy.html#delete-account`
 5. **Closed test (required for new personal accounts): at least 12 testers, opted in for 14 days in a row.**
@@ -201,7 +200,7 @@ Use **Play App Signing** (the default). Google then re-signs the app for users, 
 2. Open `android/version.properties` and raise `VERSION_NAME` (for example `1.0.2` → `1.0.3`). This is the version users see.
 3. Commit to `main`. GitHub builds a new `.aab` automatically. The version code goes up by itself with every build, which Google Play requires.
 4. In Play Console, create a new release on the same track and upload the new `.aab`.
-5. If you changed `worker.js` and connected automatic server updates (step 4), Cloudflare deploys it by itself. Otherwise paste it into your Cloudflare Worker (**Edit code → Deploy**), or paste the parts in `worker-parts/` one after another from a phone. The app works with an older Worker too, but new features (voice marking, reset codes, Google sign-in) need the new one.
+5. If you changed `worker.js` and connected automatic server updates (step 4), Cloudflare deploys it by itself. Otherwise paste it into your Cloudflare Worker (**Edit code → Deploy**), or paste the nine parts in `worker-parts/` one after another from a phone. The app works with an older Worker too, but new features (voice marking, reset codes, Google sign-in) need the new one.
 
 The website (GitHub Pages) uses the same `index.html`, so it updates at the same time.
 

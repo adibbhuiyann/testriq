@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- only the widget colours change at night; the app draws its own dark theme -->
-    <color name="widget_bg">#121214</color>
-    <color name="widget_ink">#F4F4F5</color>
-    <color name="widget_ink2">#D4D4D8</color>
-    <color name="widget_muted">#A1A1AA</color>
-    <color name="widget_track">#27272A</color>
-    <color name="widget_accent">#22D3EE</color>
-    <color name="widget_on_accent">#09090A</color>
-    <color name="widget_flame">#FB923C</color>
+    <color name="widget_bg">#191E0F</color>
+    <color name="widget_ink">#F7F4E4</color>
+    <color name="widget_ink2">#D8D5BC</color>
+    <color name="widget_muted">#A5A886</color>
+    <color name="widget_track">#2E351E</color>
+    <color name="widget_accent">#C6DC5E</color>
+    <color name="widget_on_accent">#1F260C</color>
+    <color name="widget_flame">#E07B4C</color>
 </resources>

@@ -106,6 +106,21 @@ public class NativeBridge {
         act.runOnUiThread(() -> act.applySystemBarAppearance(dark));
     }
 
+    /** The colours the page shows under the status bar and under the navigation bar, as "#RRGGBB". */
+    @JavascriptInterface
+    public void setBars(boolean dark, String top, String bottom) {
+        final int t;
+        final int b;
+        try {
+            t = android.graphics.Color.parseColor(top) | 0xFF000000;
+            b = android.graphics.Color.parseColor(bottom) | 0xFF000000;
+        } catch (IllegalArgumentException | NullPointerException e) {
+            setTheme(dark);
+            return;
+        }
+        act.runOnUiThread(() -> act.setBars(dark, t, b));
+    }
+
     @JavascriptInterface
     public void keepAwake(boolean on) {
         act.runOnUiThread(() -> act.setKeepAwake(on));

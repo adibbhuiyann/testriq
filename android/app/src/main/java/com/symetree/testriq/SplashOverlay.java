@@ -18,11 +18,11 @@ import android.widget.TextView;
 
 /**
  * The opening screen. Android draws it on the very first frame, so there is no blank flash
- * while the app's screens load underneath it. It is kept plain on purpose: the wordmark,
- * the exams it covers and a thin loading line on the brand navy, the same as the web version.
+ * while the app's screens load underneath it: the wordmark on dark olive, and a marker stroke
+ * that is drawn under it, the same as the web version.
  */
 final class SplashOverlay extends FrameLayout {
-    static final int BG = 0xFF0B1230;
+    static final int BG = 0xFF333F11;
 
     /** cubic-bezier(.2,.8,.2,1): the app's standard easing. */
     private static final Interpolator EASE = new PathInterpolator(0.2f, 0.8f, 0.2f, 1f);
@@ -57,39 +57,47 @@ final class SplashOverlay extends FrameLayout {
         int w = Math.round(h * (334.3f / 113.0f));
         logo = new Wordmark(c);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
-        lp.bottomMargin = px(22);
+        lp.bottomMargin = px(6);
         column.addView(logo, lp);
 
-        TextView tag = text(c, "IELTS · SAT · PTE", 12.48f, 0xFF8F9CCC, 0.42f, true);
-        column.addView(tag, rowParams(18.72f, 6f));
-        TextView by = text(c, "BY SYMETREE", 11.2f, 0xFFB8C6E4, 0.3f, false);
-        column.addView(by, rowParams(16.8f, 45f));
-
+        // a marker stroke under the name
         loading = new View(c);
-        loading.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x00CBD6FF, 0xFFCBD6FF, 0x00CBD6FF}));
-        column.addView(loading, new LinearLayout.LayoutParams(px(54), px(2)));
+        GradientDrawable stroke = new GradientDrawable();
+        stroke.setColor(0xFFC6DC5E);
+        float a = px(6), b = px(10);
+        stroke.setCornerRadii(new float[]{a, a, b, b, a, a, b, b});
+        loading.setBackground(stroke);
+        loading.setRotation(-1.4f);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(Math.round(w * 0.62f), px(9));
+        under.bottomMargin = px(34);
+        column.addView(loading, under);
 
-        lines = new View[]{tag, by, loading};
+        TextView by = text(c, "by Symetree", 15f, 0xFFD9D8B4, 0f, true);
+        column.addView(by, rowParams(22f, 0f));
+
+        lines = new View[]{by};
 
         // starting state (the first frame matches the system launch colour exactly)
         logo.setAlpha(0f);
         logo.setScaleX(0.94f);
         logo.setScaleY(0.94f);
         for (View v : lines) v.setAlpha(0f);
+        loading.setPivotX(0f);
+        loading.setScaleX(0f);
     }
 
     /** A short fade in. The page is usually ready about a second later. */
     void start() {
         logo.animate().alpha(1f).scaleX(1f).scaleY(1f)
                 .setDuration(400).setInterpolator(EASE).withLayer().start();
+        loading.animate().scaleX(1f).setStartDelay(220).setDuration(460).setInterpolator(EASE).start();
         for (View v : lines) {
-            v.animate().alpha(1f).setStartDelay(120).setDuration(400).setInterpolator(EASE).start();
+            v.animate().alpha(1f).setStartDelay(320).setDuration(400).setInterpolator(EASE).start();
         }
 
-        // a soft pulse on the loading line, for the times the app takes longer to get ready
-        pulse = ValueAnimator.ofFloat(1f, 0.35f);
-        pulse.setStartDelay(650);
+        // a soft pulse on the stroke, for the times the app takes longer to get ready
+        pulse = ValueAnimator.ofFloat(1f, 0.45f);
+        pulse.setStartDelay(900);
         pulse.setDuration(650);
         pulse.setRepeatCount(ValueAnimator.INFINITE);
         pulse.setRepeatMode(ValueAnimator.REVERSE);

@@ -1,227 +1,244 @@
-// ===== Testriq worker · PART 3 of 7 — paste this right after part 2 =====
-const SPEAKING_OUTPUT = `Return ONLY this JSON:
-{"criteria":[{"key":"fluency","observation":"2-3 sentences quoting evidence (write this FIRST, then decide the score)","score":3-9 whole number,"practice":"one specific exercise"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","observation":"...","score":whole number or null,...}],
-"summary":"3 sentences: overall level, the main reason, the most important next step",
-"sufficientEvidence":true|false,"confidence":"low"|"medium"|"high",
-"strengths":["specific, quoting the candidate"] (2-4),
-"improvements":[{"issue":"short title","evidence":"quote or fact from the answers","action":"concrete practice"}] (2-4),
-"corrections":[{"said":"exact words used","better":"natural correct version","why":"short reason"}] (up to 6, only real errors),
-"plan":[{"day":"Day 1","task":"..."}] (5-7 days, specific to this candidate),
-"nextBandTips":"what exactly would move this candidate up half a band",
-"vocabulary":[{"word":"a better word or phrase","instead":"the plainer word this candidate actually used, or empty","meaning":"short meaning","example":"a natural example sentence on the candidate's own topic"}] (3-5 upgrades drawn from THIS candidate's answers),
-"limitations":["honest limits of this assessment"] (1-3)}`;
-
-/* ---------------------------------------------------------------- judge (transcript) */
-async function judge(b, env, voice = null) {
-  const answers = arr(b.answers, 40).map((a) => ({
-    part: str(a?.part, 60),
-    question: str(a?.question, 500),
-    answer: str(a?.answer, 3000),
-    seconds: Number(a?.seconds) || 0,
-    words: Number(a?.words) || 0,
-    confidence: a?.confidence == null ? null : Number(a.confidence),
-    delay: a?.delay == null || !Number.isFinite(Number(a.delay)) ? null : Math.round(Number(a.delay) * 10) / 10,
-    pauses: Number(a?.pauses) || 0,
-  }));
-  const spoken = answers.filter((a) => a.answer && a.answer !== '(No answer)');
-  const typed = !!b.typed;
-  const m = b.metrics || {};
-  const prompt = `You are ${EXAMINERS[b.examinerId] || EXAMINERS.sajid}, a certified IELTS Speaking examiner. Assess this candidate's complete speaking test.
-
-${SPEAKING_DESCRIPTORS}
-
-${CALIBRATION}
-
-MEASURED FACTS (computed by the app, trust these):
-- Answers given: ${spoken.length}; total words: ${m.words ?? 'unknown'}; average words per answer: ${m.avgWords ?? 'unknown'}
-- Speaking rate: ${m.wpm ? m.wpm + ' words per minute' : 'not measured'}; filler words (um/uh/you know): ${m.fillers ?? 0}
-- Long pauses per minute: ${m.pausesPerMinute ?? 'not measured'}; average delay before answering: ${m.responseDelay != null ? m.responseDelay + ' s' : 'not measured'}
-- Speech-recognition confidence (0–1): ${m.confidence != null ? Number(m.confidence).toFixed(2) : 'not available'}
-- Linking words detected: ${arr(m.linking, 15).map((x) => str(x, 40)).join(', ') || 'none'}
-- Less common words detected: ${arr(m.lessCommonWords, 15).map((x) => str(x, 40)).join(', ') || 'none'}; idiomatic expressions: ${arr(m.idioms, 10).map((x) => str(x, 60)).join(', ') || 'none'}
-- Grammar structures detected: ${arr(m.structures, 20).map((x) => str(x, 40)).join(', ') || 'mostly simple'}
-- Possible slips flagged automatically (check them yourself): ${arr(m.likelySlips, 10).map((x) => str(x, 80)).join('; ') || 'none'}
-- Part 2 long turn: ${m.part2 ? `${Number(m.part2.words) || 0} words in ${Number(m.part2.sec) || 0} s` : 'not in this test'}
-- Answers were ${typed ? 'TYPED (so pronunciation must be null and fluency judged from organisation only)' : 'SPOKEN and transcribed automatically'}
-${
-  voice
-    ? `
-YOU CAN ALSO HEAR THE CANDIDATE. The attached recording holds ${voice.meta.length} of the answers, in order, with a short silence between them:
-${voice.meta.map((x) => `- ${x.start}–${x.end} s: [${x.part}] ${x.question}`).join('\n')}
-Judge PRONUNCIATION from what you hear: individual sounds, word stress, sentence stress, rhythm, intonation, chunking and how easy the candidate is to understand. Quote words that were mispronounced, if any. Use the audio to check fluency too (pace, hesitation, self-correction). The transcript comes from speech recognition and may contain mistakes: where the audio shows the candidate said something different, trust the audio and do not mark recognition errors as the candidate's grammar or vocabulary mistakes. Answers that are not in the recording are judged from the transcript.
-`
-    : ''
-}
-THE TEST (question → candidate's answer):
-${answers.map((a, i) => `#${i + 1} [${a.part}] Q: ${a.question}\nA: ${a.answer || '(no answer)'}${a.seconds ? ` (${Math.round(a.seconds)} s, ${a.words} words${a.confidence != null && a.confidence >= 0 ? `, recognition ${a.confidence.toFixed(2)}` : ''}${a.delay != null ? `, started after ${a.delay} s` : ''}${a.pauses ? `, ${a.pauses} long pause${a.pauses === 1 ? '' : 's'}` : ''})` : ''}`).join('\n\n')}
-
-${SPEAKING_OUTPUT}`;
-  const parts = [{ text: prompt }];
-  if (voice) parts.push({ file_data: { mime_type: voice.mime, file_uri: voice.uri } });
-  const { data, model } = await gemini(env, parts, { temperature: 0.35, maxTokens: 6500, timeout: voice ? 90000 : 55000 });
-  const assessment = shapeSpeaking(data, { typed, source: voice ? 'audio-ai' : 'ai-transcript' });
-  assessment.model = model;
-  if (voice) assessment.voiceSeconds = Math.round(voice.meta.reduce((n, x) => n + (Number(x.end) - Number(x.start) || 0), 0));
-  if (!voice && !typed && (m.confidence == null || m.confidence < 0))
-    assessment.limitations.push('Pronunciation was estimated from the transcript only; record your answers for a fuller check.');
-  return { assessment };
+// ===== Testriq worker · PART 3 of 9 — paste this right after part 2 =====
+async function rest(env, model, error) {
+  const said = JSON.stringify(error?.details || '') + ' ' + String(error?.message || '');
+  const day = /PerDay/i.test(said) || /limit: 0\b/.test(said);
+  const delay = /"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(said) || /retry in (\d+(?:\.\d+)?)\s*s/i.exec(said);
+  const until = day ? pacificMidnight() : Date.now() + clamp(delay ? Number(delay[1]) * 1000 + 400 : 25000, 2000, 120000);
+  resting.set(model, until);
+  if (day && env.DB)
+    try {
+      const DB = await database(env);
+      await DB.prepare('INSERT INTO resting (k, model, until) VALUES (?, ?, ?) ON CONFLICT(k, model) DO UPDATE SET until = excluded.until').bind(await keyMark(env), model, until).run();
+    } catch {}
+  return day ? 'day' : 'minute';
 }
 
-/* ---------------------------------------------------------------- assess (audio) */
-async function assessAudio(form, env) {
-  const files = form.getAll('audio').filter((f) => f && typeof f.arrayBuffer === 'function');
-  if (!files.length) throw Object.assign(new Error('No audio received'), { status: 400 });
-  let total = 0;
-  const parts = [];
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('metadata') || '[]');
-  } catch {}
-  for (const [i, f] of files.entries()) {
-    const buf = await f.arrayBuffer();
-    total += buf.byteLength;
-    if (total > 14_000_000) throw Object.assign(new Error('Audio too large'), { status: 413 });
-    parts.push({ text: `Recording ${i + 1} — question: ${str(meta[i]?.question, 400) || 'speaking task'}` });
-    parts.push({ inline_data: { mime_type: (f.type || 'audio/wav').split(';')[0], data: toBase64(buf) } });
-  }
-  const prompt = `You are ${EXAMINERS[form.get('examinerId')] || EXAMINERS.sajid}, a certified IELTS Speaking examiner. Listen to the candidate's recordings and assess them.
-Transcribe what you hear, then judge Fluency & Coherence, Lexical Resource, Grammatical Range & Accuracy and Pronunciation FROM THE AUDIO (pronunciation must be judged from what you hear: sounds, word stress, rhythm, intonation, chunking).
+/* A model that ran out of time goes to the back of the queue for ten minutes, so the next learner doesn't wait for it too. */
+const slowUntil = new Map();
 
-${SPEAKING_DESCRIPTORS}
-
-${CALIBRATION.replace(/- The transcript comes from automatic speech recognition[^\n]*\n/, '').replace(/- Pronunciation from text[^\n]*\n/, '')}
-
-Candidate's own transcript (may be incomplete): ${str(form.get('transcript'), 6000) || '(none)'}
-
-${SPEAKING_OUTPUT.replace('"limitations"', '"transcript":"what you heard, all recordings","limitations"')}`;
-  const { data, model } = await gemini(env, [{ text: prompt }, ...parts], { temperature: 0.2, maxTokens: 7000, timeout: 85000 });
-  const a = shapeSpeaking(data, { typed: false, source: 'audio-ai', exam: str(form.get('exam'), 10) || 'IELTS' });
-  a.transcript = str(data.transcript, 16000);
-  a.model = model;
-  if (!a.limitations.length) a.limitations = ['A practice estimate from an AI examiner, not an official IELTS result.'];
-  return { assessment: a };
-}
-
-/* ---------------------------------------------------------------- judge with the recorded answers
-   The app sends one WAV (all answers, 16 kHz mono, at most about 2 minutes). It is passed to
-   Gemini's file store as it arrived — no re-encoding here, which keeps the Worker's CPU time tiny —
-   used for this one marking, then deleted. */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function uploadAudio(env, blob) {
-  const mime = 'audio/wav';
-  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': env.GEMINI_KEY,
-      'X-Goog-Upload-Protocol': 'resumable',
-      'X-Goog-Upload-Command': 'start',
-      'X-Goog-Upload-Header-Content-Length': String(blob.size),
-      'X-Goog-Upload-Header-Content-Type': mime,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ file: { display_name: 'testriq-speaking-answers' } }),
-  });
-  const url = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !url) throw fail(502, 'UPLOAD_FAILED', `The recording could not be prepared for marking (${start.status}).`);
-  const up = await fetch(url, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': env.GEMINI_KEY, 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: blob,
-  });
-  const d = await up.json().catch(() => ({}));
-  let f = d.file;
-  if (!up.ok || !f || !f.uri) throw fail(502, 'UPLOAD_FAILED', `The recording could not be uploaded for marking (${up.status}).`);
-  for (let k = 0; k < 8 && f.state === 'PROCESSING'; k++) {
-    await wait(700);
-    const r = await fetch(`${GEMINI}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': env.GEMINI_KEY } });
-    if (r.ok) f = await r.json();
-  }
-  if (f.state === 'FAILED') throw fail(502, 'UPLOAD_FAILED', 'The recording could not be read.');
-  return { name: f.name, uri: f.uri, mime: f.mimeType || mime };
-}
-const deleteAudio = (env, name) => fetch(`${GEMINI}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_KEY } }).catch(() => {});
-
-async function judgeVoice(form, env, ctx) {
-  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503 });
-  let b;
-  try {
-    b = JSON.parse(form.get('payload') || '{}');
-  } catch {
-    throw fail(400, 'BAD_PAYLOAD', 'Bad payload');
-  }
-  const file = form.get('audio');
-  if (!file || typeof file.arrayBuffer !== 'function' || !file.size) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  if (file.size > 6_500_000) throw fail(413, 'TOO_LARGE', 'The recording is too long.');
-  let meta = [];
-  try {
-    meta = JSON.parse(form.get('audioMeta') || '[]');
-  } catch {}
-  meta = arr(meta, 40).map((x) => ({ part: str(x?.part, 40) || 'Answer', question: str(x?.question, 300), start: Number(x?.start) || 0, end: Number(x?.end) || 0 }));
-  if (!meta.length) throw fail(400, 'NO_AUDIO', 'No recording received.');
-  const file2 = await uploadAudio(env, file);
-  try {
-    return await judge(b, env, { ...file2, meta });
-  } finally {
-    const del = deleteAudio(env, file2.name);
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(del);
-  }
-}
-
-/* ---------------------------------------------------------------- writing */
-async function writing(b, env) {
-  const task = b.task === 'ielts-t1' ? 'ielts-t1' : 'ielts-t2';
-  const t1 = task === 'ielts-t1';
-  const response = str(b.response, 12000);
-  const words = (response.match(/\S+/g) || []).length;
-  const prompt = `You are a certified IELTS Writing examiner. Mark this IELTS Academic Writing ${t1 ? 'Task 1 (report on a visual, minimum 150 words)' : 'Task 2 (essay, minimum 250 words)'} strictly against the public band descriptors.
-
-Criteria (whole bands 1–9):
-- ${t1 ? '"ta" Task Achievement: covers requirements, clear overview of main trends/differences/stages, key features highlighted and accurately supported with data, no opinion.' : '"tr" Task Response: addresses all parts of the task, clear position throughout, ideas extended and supported, relevant.'}
-- "cc" Coherence & Cohesion: logical organisation, paragraphing, a range of cohesive devices used appropriately (not mechanical), referencing.
-- "lr" Lexical Resource: range, precision, collocation, less common vocabulary, spelling and word formation.
-- "gr" Grammatical Range & Accuracy: mix of simple and complex structures, proportion of error-free sentences, punctuation.
-
-Use the full range 3–9 and judge only the evidence: weak scripts get 4 or below, strong ones 7–8, near-native ones 8.5–9. Criteria often differ by 1–2 bands. Under the word minimum: ${t1 ? 'Task Achievement' : 'Task Response'} is penalised (under ${t1 ? 150 : 250} words → max 5 for that criterion; under ${t1 ? 100 : 170} words → max 4). Memorised, off-topic or copied-prompt text is penalised. ${t1 ? 'No overview → Task Achievement max 5.' : 'No clear position when asked → Task Response max 5.'} Each criterion is judged independently.
-
-THE TASK:
-${str(b.prompt, 3000)}
-${b.visual ? 'Key data shown in the visual: ' + str(b.visual, 2500) : ''}
-
-THE CANDIDATE'S RESPONSE (${words} words):
-"""${response}"""
-
-Return ONLY this JSON:
-{"criteria":[{"key":"${t1 ? 'ta' : 'tr'}","observation":"2-3 sentences with quotes (write this first)","score":n,"practice":"one specific next step"},{"key":"cc",...},{"key":"lr",...},{"key":"gr",...}],
-"summary":"3 sentences","strengths":["..."] (2-4),"improvements":[{"issue":"...","action":"..."}] (2-4),
-"corrections":[{"excerpt":"exact text from the response","fix":"corrected text","why":"short reason","kind":"grammar"|"spelling"|"punctuation"|"vocabulary"}] (up to 12, real errors only),
-"rewrite":"an improved version of ONE weak sentence or paragraph from the response, at band 8 level",
-"vocabulary":[{"word":"a better word or phrase","instead":"the plainer word the candidate used, or empty","meaning":"short meaning","example":"a natural example sentence on this topic"}] (3-5 upgrades drawn from THIS response),
-"confidence":"low"|"medium"|"high"}`;
-  const { data, model } = await gemini(env, [{ text: prompt }], { temperature: 0.2, maxTokens: 7000 });
-  const labels = { ta: 'Task achievement', tr: 'Task response', cc: 'Coherence & cohesion', lr: 'Lexical resource', gr: 'Grammatical range & accuracy' };
-  const keys = [t1 ? 'ta' : 'tr', 'cc', 'lr', 'gr'];
-  const criteria = keys.map((key) => {
-    const c = arr(data.criteria, 8).find((x) => x && x.key === key) || {};
-    return { key, label: labels[key], score: wholeBand(c.score) ?? 5, observation: str(c.observation, 900), practice: str(c.practice, 500) };
-  });
-  return {
-    assessment: {
-      source: 'ai',
-      model,
-      overall: ieltsRound(criteria.reduce((n, c) => n + c.score, 0) / 4),
-      criteria,
-      summary: str(data.summary, 900),
-      strengths: arr(data.strengths, 5).map((s) => str(s, 300)).filter(Boolean),
-      improvements: arr(data.improvements, 5).map((i) => ({ issue: str(i?.issue, 120), action: str(i?.action, 400) })).filter((i) => i.issue),
-      corrections: arr(data.corrections, 15)
-        .map((c) => ({ excerpt: str(c?.excerpt, 200), fix: str(c?.fix, 200), why: str(c?.why, 200), kind: ['grammar', 'spelling', 'punctuation', 'vocabulary'].includes(c?.kind) ? c.kind : 'grammar' }))
-        .filter((c) => c.excerpt && c.fix),
-      rewrite: str(data.rewrite, 1500),
-      vocabulary: vocabList(data.vocabulary),
-      confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : 'medium',
-    },
+/** Calls Gemini, trying several models until one answers. Returns { data, model }.
+    With anyAnswer, any reply from Google counts (used by the connection check). */
+async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, perModel = fast ? 9000 : 35000, anyAnswer = false, order: given = null, taken = null, seed = 0, good = null, within = 0, stop = null } = {}) {
+  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503, code: 'NO_KEY' });
+  const order = given || (await modelOrder(env, fast));
+  await readResting(env);
+  const isSlow = (m) => (slowUntil.get(m) || 0) > Date.now();
+  const awake = order.filter((m) => (resting.get(m) || 0) <= Date.now());
+  // when every model is resting the first two are asked anyway: Google may have refilled the allowance
+  const queue = awake.length ? awake : order.slice(0, 2);
+  const models = [...queue.filter((m) => !isSlow(m)), ...queue.filter(isSlow)];
+  // Marking may take up to 80 s in total, but no single model may use more than 35 s,
+  // so a slow or busy model always leaves time for the next one.
+  const total = within || (fast ? timeout : Math.max(timeout, 80000));
+  const failures = [];
+  const started = Date.now();
+  const giveUp = () => {
+    const kinds = failures.map((f) => f.kind);
+    const last = failures.at(-1)?.text || 'no model answered';
+    if (kinds.length && kinds.every((k) => k === 'quota' || k === 'missing') && kinds.includes('quota'))
+      return Object.assign(new Error("Gemini's free allowance for this key is used up for today. It refills at midnight Pacific time (2 PM in Bangladesh)."), { status: 503, code: 'QUOTA', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'missing'))
+      return Object.assign(new Error('None of the Gemini models answered as available (' + last.slice(0, 100) + ').'), { status: 503, code: 'NO_MODEL', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'slow'))
+      return Object.assign(new Error('Gemini took too long to answer. Try again in a minute.'), { status: 504, code: 'SLOW', detail: last });
+    return Object.assign(new Error(last), { status: 502, code: 'MODEL_ERROR' });
   };
+  for (let at = 0; at < models.length; at++) {
+    const model = models[at];
+    if (taken) {
+      if (taken.has(model)) continue; // the other reader has this one
+      taken.add(model);
+    }
+    // Little thinking keeps answers fast. If a model doesn't accept the setting it is asked again with the
+    // next one, and an answer cut off by the token limit is asked again with more room.
+    const thinking = thinkingFor(model, fast);
+    const stepKey = model + (fast ? ':f' : ':m');
+    let step = Math.min(thinkingStep.get(stepKey) || 0, thinking.length - 1);
+    let withSeed = seed > 0;
+    let room = maxTokens;
+    let waited = false;
+    for (let tries = 0; tries < 5; tries++) {
+      const left = total - (Date.now() - started);
+      if (left < 2500) throw giveUp();
+      if (stop && stop.aborted) throw giveUp(); // the answer is no longer needed
+      const ctrl = new AbortController();
+      const halt = () => ctrl.abort();
+      if (stop) stop.addEventListener('abort', halt);
+      const allowed = Math.min(left, perModel);
+      const timer = setTimeout(() => ctrl.abort(), allowed);
+      try {
+        const generationConfig = { responseMimeType: 'application/json', maxOutputTokens: room };
+        // Google asks to leave the temperature of the newer models alone
+        if (versionOf(model) < 3 || isGemma(model)) generationConfig.temperature = temperature;
+        if (withSeed) generationConfig.seed = seed;
+        if (thinking[step]) generationConfig.thinkingConfig = thinking[step];
+        const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+        });
+        const body = await r.json().catch((e) => {
+          if (ctrl.signal.aborted) throw e; // out of time half-way through the answer
+          return {};
+        });
+        if (!r.ok) {
+          const msg = String(body?.error?.message || '');
+          const bad = keyProblem(r.status, body?.error);
+          if (bad) throw bad; // the key itself is refused, so no other model will work either
+          if (r.status === 400 && /think/i.test(msg) && step < thinking.length - 1) {
+            thinkingStep.set(stepKey, ++step);
+            if (!thinking[step]) room = Math.max(room, maxTokens + 6000);
+            continue;
+          }
+          if (r.status === 400 && withSeed && /seed/i.test(msg)) {
+            withSeed = false;
+            continue;
+          }
+          if (r.status === 429 && (await rest(env, model, body?.error)) === 'minute' && !waited) {
+            // only this minute's allowance is used up: when no other model is left, a short wait is better than giving up
+            const pause = (resting.get(model) || 0) - Date.now();
+            const last = !models.slice(at + 1).some((m) => !(taken && taken.has(m)));
+            if (last && !fast && pause < 20000 && total - (Date.now() - started) - pause > 15000) {
+              waited = true;
+              await wait(Math.max(0, pause));
+              continue;
+            }
+          }
+          if (r.status >= 500 && !waited && !fast && total - (Date.now() - started) > 30000) {
+            waited = true; // a hiccup at Google: the same model usually answers a moment later
+            await wait(900);
+            continue;
+          }
+          const kind = r.status === 429 ? 'quota' : r.status === 404 ? 'missing' : 'error';
+          failures.push({ kind, text: `${model}: ${r.status} ${msg}`.slice(0, 300) });
+          break; // try the next model
+        }
+        if (anyAnswer) return { data: { ok: true }, model };
+        const cand = body.candidates?.[0] || {};
+        const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+        const data = parseJSON(text);
+        if (data && (!good || good(data))) return { data, model };
+        if (cand.finishReason === 'MAX_TOKENS' && room < 16000) {
+          room = Math.min(16000, room * 2 + 2000);
+          continue;
+        }
+        failures.push({ kind: 'error', text: `${model}: unreadable answer (${cand.finishReason || body.promptFeedback?.blockReason || 'no text'})` });
+        break;
+      } catch (e) {
+        // Only our own refusals (text codes such as KEY_INVALID) stop here. A request that ran out of time is a
+        // DOMException whose code is the number 20: it must move on to the next model.
+        if (typeof e.code === 'string') throw e;
+        if (stop && stop.aborted) throw giveUp();
+        const slow = ctrl.signal.aborted;
+        if (slow && allowed >= perModel) slowUntil.set(model, Date.now() + 10 * 60 * 1000);
+        failures.push({ kind: slow ? 'slow' : 'error', text: `${model}: ${slow ? 'timed out' : e.message}` });
+        break;
+      } finally {
+        clearTimeout(timer);
+        if (stop) stop.removeEventListener('abort', halt);
+      }
+    }
+  }
+  throw giveUp();
 }
 
-// ===== end of PART 3 of 7 — now paste part 4 =====
+function parseJSON(text) {
+  if (!text) return null;
+  const clean = text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '');
+  try {
+    return JSON.parse(clean);
+  } catch {}
+  const m = clean.match(/\{[\s\S]*\}/);
+  if (m)
+    for (const t of [m[0], m[0].replace(/,\s*([}\]])/g, '$1')])
+      try {
+        return JSON.parse(t);
+      } catch {}
+  return null;
+}
 
+/** Asks one model, and a second one if the first has not answered after a moment. The first answer wins. */
+async function quickest(env, parts, opts, after = 2200) {
+  const order = await modelOrder(env, true);
+  const taken = new Set();
+  let done = false;
+  const stop = new AbortController();
+  const one = gemini(env, parts, { ...opts, order, taken, stop: stop.signal });
+  one.then(() => (done = true), () => {});
+  const two = Promise.race([wait(after), one.then(() => {}, () => {})]).then(() => {
+    if (done) throw new Error('not needed');
+    return gemini(env, parts, { ...opts, order, taken, stop: stop.signal });
+  });
+  try {
+    return await Promise.any([one, two]);
+  } catch {
+    return one; // both failed: the first one's reason is the useful one
+  } finally {
+    stop.abort();
+  }
+}
+
+/* ---------------------------------------------------------------- two readings
+   One marking of one essay moves by a band from day to day; the average of two independent readings moves far less.
+   So two different models read every answer at the same time. Where they are two or more bands apart on a criterion a
+   third one reads it too, as a senior examiner would. */
+const answerSeed = (t) => {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 2147483000) + 1;
+};
+const scoreOf = (data, key) => wholeBand(arr(data?.criteria, 8).find((c) => c && c.key === key)?.score);
+async function readTwice(env, parts, { keys, seedText = '', audio = false, maxTokens = 7000, temperature = 0.2, total = 82000, patience = 15000 }) {
+  const started = Date.now();
+  const left = () => total - (Date.now() - started);
+  const good = (d) => keys.every((k) => scoreOf(d, k) != null);
+  const [first, second] = await readers(env, audio);
+  await readResting(env);
+  const taken = new Set();
+  const stop = new AbortController();
+  const opts = { temperature, maxTokens, taken, good, seed: answerSeed(seedText) };
+  const done = [];
+  const run = (order, i) => gemini(env, parts, { ...opts, order, within: total, stop: stop.signal }).then((v) => (done[i] = { v }), (e) => (done[i] = { e }));
+  const a = run(first, 0);
+  const b = run(second, 1);
+  await Promise.race([a, b]);
+  if (done.some((r) => r && r.v)) await Promise.race([Promise.all([a, b]), wait(Math.max(0, Math.min(patience, left())))]);
+  else await Promise.all([a, b]);
+  stop.abort();
+  const got = done.filter((r) => r && r.v).map((r) => r.v);
+  if (!got.length) throw (done.find((r) => r && /^KEY_/.test(r.e?.code)) || done[0] || done[1]).e;
+  if (got.length === 2 && keys.some((k) => Math.abs(scoreOf(got[0].data, k) - scoreOf(got[1].data, k)) >= 2) && left() > 24000)
+    try {
+      got.push(await gemini(env, parts, { ...opts, order: [...first, ...second], within: Math.min(left() - 2000, 34000) }));
+    } catch {}
+  return got;
+}
+/** One band per criterion from the readings: the middle one of three, or the average of two kept as whole bands. */
+function settle(readings, keys) {
+  const of = (r, k) => scoreOf(r.data, k);
+  const bands = {};
+  const ties = [];
+  for (const k of keys) {
+    const v = readings.map((r) => of(r, k)).sort((x, y) => x - y);
+    if (v.length === 3) bands[k] = v[1];
+    else {
+      const m = (v[0] + v[v.length - 1]) / 2;
+      bands[k] = Math.floor(m);
+      if (m % 1) ties.push(k);
+    }
+  }
+  if (ties.length) {
+    // half of the half-band ties go up, so the total stays where the two readings put it; the first reader decides which
+    const sum = (r) => keys.reduce((n, k) => n + of(r, k), 0);
+    let up = Math.floor(ties.length / 2) + (ties.length % 2 && sum(readings[0]) > sum(readings[1]) ? 1 : 0);
+    for (const k of ties.sort((x, y) => of(readings[0], y) - of(readings[1], y) - (of(readings[0], x) - of(readings[1], x)))) if (up-- > 0) bands[k]++;
+  }
+  const overalls = readings.map((r) => ieltsRound(keys.reduce((n, k) => n + of(r, k), 0) / keys.length));
+  const gap = Math.max(...keys.map((k) => { const v = readings.map((r) => of(r, k)); return Math.max(...v) - Math.min(...v); }));
+  const from = (k) => [...readings].sort((x, y) => Math.abs(of(x, k) - bands[k]) - Math.abs(of(y, k) - bands[k]))[0]; // whose words fit the band
+  const said = readings[0].data.confidence;
+  const confidence = readings.length === 1 ? (said === 'low' ? 'low' : 'medium') : gap >= 2 ? (readings.length === 3 ? 'medium' : 'low') : gap === 1 ? 'medium' : said === 'low' ? 'medium' : 'high';
+  return { bands, from, gap, confidence, low: Math.min(...overalls), high: Math.max(...overalls), models: readings.map((r) => r.model) };
+}
+// ===== end of PART 3 of 9 — now paste part 4 =====

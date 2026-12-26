@@ -1,0 +1,138 @@
+// ===== Testriq worker · PART 8 of 9 — paste this right after part 7 =====
+/* ---------------------------------------------------------------- a learner reports an AI answer
+   Saved without a name, account or device: what the AI said, why it was reported, and a note if the learner wrote one. */
+const REPORT_ABOUT = { writing: 'Writing feedback', speaking: 'Speaking feedback', live: 'Live examiner', weekly: 'Weekly report' };
+const REPORT_WHY = { offensive: 'Offensive or upsetting', wrong: 'Wrong or misleading', unfair: 'The band looks unfair', other: 'Something else' };
+async function reportAnswer(b, env) {
+  const DB = await database(env);
+  const version = /^\d{1,3}(\.\d{1,4}){1,3}$/.test(String(b.version || '')) ? String(b.version) : 'unknown';
+  await DB.prepare('INSERT INTO reports (day, about, why, said, note, version) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(today(), REPORT_ABOUT[b.about] ? b.about : 'other', REPORT_WHY[b.why] ? b.why : 'other', str(b.said, 1500), str(b.note, 500), version)
+    .run();
+  await DB.prepare('DELETE FROM reports WHERE id <= (SELECT MAX(id) FROM reports) - 1000').run().catch(() => {});
+  return { ok: true };
+}
+
+/* ---------------------------------------------------------------- the owner's stats page (/stats) */
+const STATS_COOKIE = 'tq_stats';
+async function hmacHex(key, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)));
+}
+const statsPass = async (env, exp) => exp + '.' + (await hmacHex(env.STATS_KEY, 'testriq-stats:' + exp));
+async function statsSignedIn(req, env) {
+  const c = (req.headers.get('Cookie') || '').split(/;\s*/).find((x) => x.startsWith(STATS_COOKIE + '='));
+  if (!c) return false;
+  const v = c.slice(STATS_COOKIE.length + 1);
+  const exp = Number(v.split('.')[0]);
+  return Number.isFinite(exp) && exp > Date.now() && sameText(v, await statsPass(env, exp));
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const COUNTRY = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+const countryName = (cc) => {
+  if (cc === 'unknown') return 'Not known';
+  try {
+    return (COUNTRY && COUNTRY.of(cc)) || cc;
+  } catch {
+    return cc;
+  }
+};
+const PLATFORM_NAME = { android: 'Android app', windows: 'Windows app', web: 'Web app' };
+const dateLabel = (d, long) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}), timeZone: 'UTC' });
+
+function statsShell(body, nonce = '') {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Testriq stats</title>
+<meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#10141a" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;--paper:#f3f5f8;--card:#ffffff;--ink:#10172b;--muted:#4d5569;--rule:#e0e4e9;--grid:#e6e9ee;--bar:#2f59df;--bar-hi:#2247c0;--track:#e8ecf7;--focus:#2f59df;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--paper:#10141a;--card:#171c23;--ink:#e8ebf4;--muted:#9ea4b5;--rule:#2a3039;--grid:#262c35;--bar:#6a90f1;--bar-hi:#8eacf6;--track:#222a3a;--focus:#87a8f7;--bad:#ff8a7a}}
+*{box-sizing:border-box}html,body{margin:0;overflow-x:clip}
+body{background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
+h1{font-size:1.5rem;line-height:1.2;margin:0;text-wrap:balance}h2{font-size:1rem;margin:0 0 4px}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:.875rem}
+a{color:inherit;text-underline-offset:.2em}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.range{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 16px}
+.range a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;background:var(--card);text-decoration:none;font-size:.875rem}
+.range a[aria-current]{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile.lead{grid-column:1/-1}.tile.lead b{font-size:3rem;line-height:1.05}
+@media (min-width:700px){.tiles{grid-template-columns:1.4fr repeat(4,minmax(0,1fr))}.tile.lead{grid-column:auto}}
+.tile,.card{background:var(--card);border:1px solid var(--rule);border-radius:14px}
+.tile{padding:12px 14px}.tile b{display:block;font-size:1.75rem;line-height:1.15;font-weight:650;margin-top:2px}
+.card{padding:16px;margin-bottom:12px}.grid{display:grid;gap:12px}@media (min-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid .card{margin:0}}
+.readout{min-height:1.5em;margin:8px 0 4px;font-size:.9375rem}.readout b{font-weight:650}
+/* daily users: plain HTML bars, so the labels stay readable on a phone */
+.chart{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:180px auto;column-gap:8px;margin-top:14px}
+.yaxis{position:relative;min-width:1.6em;font-size:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.yaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
+.plot{position:relative;border-bottom:1px solid var(--rule)}
+.gl{position:absolute;left:0;right:0;height:1px;background:var(--grid)}
+.bars{position:absolute;inset:0;display:flex;gap:2px}.bars.dense{gap:1px}
+button.col{flex:1 1 0;min-width:0;min-height:0;position:relative;display:flex;align-items:flex-end;justify-content:center;padding:0;border:0;border-radius:0;background:none;color:inherit;cursor:pointer}
+button.col:active{transform:none}
+.col .bar{display:block;width:100%;max-width:24px;background:var(--bar);border-radius:4px 4px 0 0}
+.bars.dense .col .bar{border-radius:2px 2px 0 0}
+.col:hover .bar,.col:focus-visible .bar{background:var(--bar-hi)}
+button.col:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.tip{position:absolute;right:0;font-size:.75rem;font-weight:650;color:var(--ink);white-space:nowrap;line-height:1}
+.xaxis{grid-column:2;display:flex;justify-content:space-between;gap:8px;padding-top:6px;font-size:.75rem;color:var(--muted)}
+.shares{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.shares li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}
+.shares .track{grid-column:1/-1;height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+.shares .fill{display:block;height:100%;border-radius:999px;background:var(--bar)}
+.shares .v{font-variant-numeric:tabular-nums;font-size:.9375rem}
+table{width:100%;border-collapse:collapse;font-size:.9375rem}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;color:var(--muted);font-size:.8125rem}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+details{margin-top:10px}summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--muted);font-size:.875rem}
+form{display:grid;gap:10px;max-width:360px}label{display:grid;gap:4px;font-weight:600}
+input{font:inherit;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--ink);color:var(--paper);cursor:pointer}
+button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+.err{color:var(--bad);font-weight:600}.empty{padding:24px 16px;text-align:center}
+</style></head><body><main>${body}</main>${nonce ? `<script nonce="${nonce}">${STATS_SCRIPT}</script>` : ''}</body></html>`;
+}
+// Tapping or hovering a day's bar shows that day's numbers above the chart (the same numbers are in the table).
+const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
+document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();`;
+
+function statsLogin(msg = '') {
+  return statsShell(`<header><h1>Testriq stats</h1></header>
+<form method="post" action="/stats"><label>Password<input type="password" name="key" autocomplete="current-password" required autofocus></label>
+${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}<button type="submit">Show stats</button>
+<p class="muted small">This is the STATS_KEY secret you saved in Cloudflare. You stay signed in on this device for 30 days.</p></form>`);
+}
+
+function dailyChart(days, byDay) {
+  const max = Math.max(1, ...days.map((d) => byDay[d].users));
+  const mag = Math.pow(10, Math.floor(Math.log10(max)));
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max / mag <= 2 ? mag / 2 : max / mag <= 5 ? mag : mag * 2;
+  const top = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = 0; v <= top; v += step) ticks.push(v);
+  const pct = (v) => ((v / top) * 100).toFixed(2) + '%';
+  const last = days.length - 1;
+  const cols = days.map((d, i) => {
+    const v = byDay[d].users;
+    const label = `${dateLabel(d, true)}: ${v} users, ${byDay[d].fresh} new, ${byDay[d].opens} app opens`;
+    const tip = i === last ? `<span class="tip" style="bottom:calc(${pct(v)} + 4px)">${fmt(v)}</span>` : '';
+    return `<button type="button" class="col" aria-label="${esc(label)}" title="${esc(label)}" data-day="${esc(dateLabel(d, true))}" data-users="${v}" data-new="${byDay[d].fresh}" data-opens="${byDay[d].opens}">${v ? `<span class="bar" style="height:${pct(v)}"></span>` : ''}${tip}</button>`;
+  }).join('');
+  const x = [0, Math.floor(last / 2), last].map((i) => `<span>${esc(dateLabel(days[i]))}</span>`).join('');
+  return `<div class="chart" id="chart" role="group" aria-label="Daily users, one bar per day">
+<div class="yaxis" aria-hidden="true">${ticks.map((v) => `<span style="bottom:${pct(v)}">${fmt(v)}</span>`).join('')}</div>
+<div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
+<div class="xaxis" aria-hidden="true">${x}</div></div>`;
+}
+function shareList(rows, name) {
+  const total = rows.reduce((a, r) => a + r.n, 0);
+  if (!total) return '<p class="muted small">Nothing counted yet.</p>';
+  return `<ul class="shares">${rows.map((r) => {
+    const pct = Math.round((r.n / total) * 100);
+    return `<li><span>${esc(name(r.detail))}</span><span class="v">${pct < 1 ? '<1' : pct}%</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
+  }).join('')}</ul>`;
+}
+// ===== end of PART 8 of 9 — now paste part 9 =====

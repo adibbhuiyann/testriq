@@ -61,9 +61,9 @@ public class MainActivity extends Activity {
     static final int REQ_NOTIFY = 43;
     private static final int REQ_SAVE = 44;
 
-    private static final int LIGHT_BG = 0xFFF4F6FB;
-    private static final int DARK_BG = 0xFF09090A;
-    private static final int SPLASH_BG = 0xFF0B1230;
+    private static final int LIGHT_BG = 0xFFFBF9F1;
+    private static final int DARK_BG = 0xFF0E1108;
+    private static final int SPLASH_BG = SplashOverlay.BG;
 
     WebView web;
     private FrameLayout root;
@@ -78,6 +78,9 @@ public class MainActivity extends Activity {
     private float density = 1f;
     private int insetTop, insetBottom, insetLeft, insetRight;
     private boolean darkTheme;
+    /** The colours under the status bar and the navigation bar. */
+    private int topBar = LIGHT_BG;
+    private int bottomBar = LIGHT_BG;
     volatile boolean resumedNow;
     private Object backCallback;
 
@@ -90,7 +93,6 @@ public class MainActivity extends Activity {
     private boolean splashCovering;
     private boolean webShown;
     private long splashShownAt;
-    private Boolean barsAfterSplash;
     private final Runnable hideSplashTask = this::hideSplash;
 
     @Override
@@ -139,50 +141,63 @@ public class MainActivity extends Activity {
             }
             w.setNavigationBarContrastEnforced(false);
         } else {
-            w.setStatusBarColor(0xFFFFFFFF);
-            if (Build.VERSION.SDK_INT >= 27) w.setNavigationBarColor(0xFFFFFFFF);
+            w.setStatusBarColor(SPLASH_BG);
+            if (Build.VERSION.SDK_INT >= 27) w.setNavigationBarColor(SPLASH_BG);
         }
     }
 
+    /** The day or night theme: both bars over the app's plain paper. */
     void applySystemBarAppearance(boolean dark) {
-        if (splashCovering) {
-            // keep light status-bar icons on the dark opening screen; apply when it fades
-            barsAfterSplash = dark;
-            return;
-        }
+        int paper = dark ? DARK_BG : LIGHT_BG;
+        setBars(dark, paper, paper);
+    }
+
+    /**
+     * The page tells which colour lies under the status bar and which one under the navigation bar
+     * (a lime header, the olive tab bar, plain paper), so the icons on each stay readable.
+     */
+    void setBars(boolean dark, int top, int bottom) {
+        darkTheme = dark;
+        topBar = top;
+        bottomBar = bottom;
+        if (splashCovering) return; // light icons stay on the dark opening screen; applied when it fades
         try {
-            applyBars(dark);
+            applyBars();
         } catch (RuntimeException e) {
             Log.w(TAG, "System bar appearance not applied", e);
         }
     }
 
-    private void applyBars(boolean dark) {
-        darkTheme = dark;
+    private static boolean isDark(int color) {
+        return 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color) < 140;
+    }
+
+    private void applyBars() {
+        boolean topDark = isDark(topBar);
+        boolean bottomDark = isDark(bottomBar);
         Window w = getWindow();
-        int bg = dark ? DARK_BG : LIGHT_BG;
+        int bg = darkTheme ? DARK_BG : LIGHT_BG;
         if (root != null) root.setBackgroundColor(bg);
         if (web != null) web.setBackgroundColor(bg);
         View decorView = w.getDecorView();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = decorView.getWindowInsetsController();
             if (c != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                int status = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                int nav = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance((topDark ? 0 : status) | (bottomDark ? 0 : nav), status | nav);
             }
         } else {
-            int surface = dark ? 0xFF09090A : 0xFFFFFFFF;
-            w.setStatusBarColor(surface);
-            if (Build.VERSION.SDK_INT >= 27) w.setNavigationBarColor(surface);
+            w.setStatusBarColor(topBar);
+            if (Build.VERSION.SDK_INT >= 27) w.setNavigationBarColor(bottomBar);
             View decor = w.getDecorView();
             int flags = decor.getSystemUiVisibility();
             if (Build.VERSION.SDK_INT >= 23) {
-                flags = dark ? (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                flags = topDark ? (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
                         : (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
             }
             if (Build.VERSION.SDK_INT >= 26) {
-                flags = dark ? (flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                flags = bottomDark ? (flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
                         : (flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
             }
             decor.setSystemUiVisibility(flags);
@@ -218,11 +233,11 @@ public class MainActivity extends Activity {
         s.finish(() -> {
             if (!splashCovering) return;
             splashCovering = false;
-            applySystemBarAppearance(barsAfterSplash != null ? barsAfterSplash : darkTheme);
+            setBars(darkTheme, topBar, bottomBar);
         }, () -> {
             if (splashCovering) {
                 splashCovering = false;
-                applySystemBarAppearance(barsAfterSplash != null ? barsAfterSplash : darkTheme);
+                setBars(darkTheme, topBar, bottomBar);
             }
             if (root != null) root.removeView(s);
             js("window.TQSplashDone&&TQSplashDone()");
@@ -519,7 +534,7 @@ public class MainActivity extends Activity {
         Bundle extras = new Bundle();
         extras.putBinder("android.support.customtabs.extra.SESSION", null);
         i.putExtras(extras);
-        i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", darkTheme ? 0xFF1A1B1E : 0xFFFFFFFF);
+        i.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", darkTheme ? DARK_BG : LIGHT_BG);
         i.putExtra("androidx.browser.customtabs.extra.SHARE_STATE", 2);
         i.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
         try {

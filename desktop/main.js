@@ -16,7 +16,7 @@ const startUpdates = require("./updates");
 const SCHEME = "testriq";
 const ORIGIN = `${SCHEME}://app`;
 const ROOT = path.join(__dirname, "app");
-const PAPER = { light: "#f4f6fb", dark: "#09090a" };
+const PAPER = { light: "#fbf9f1", dark: "#0e1108" };
 // The release name people see (1.0.3.5), from app/version.json, which scripts/copy-app.js writes.
 // app.getVersion() is the updater's own number (1.1.x) and is never shown.
 let SHOWN = "";
