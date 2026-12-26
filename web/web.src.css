@@ -1351,6 +1351,6 @@ html.rm .w-fx, html.rm .w-lamp { display: none; }
 @media (prefers-reduced-motion: reduce) { .mk-paper p::before { animation: none; transform: scaleX(1); } .mk-paper::after { animation: none; } }
 html.rm .mk-paper p::before { animation: none; transform: scaleX(1); }
 html.rm .mk-paper::after { animation: none; }
-.rp-row input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
+.rp-row input { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
 .rp-row input:checked { border: 7px solid var(--w-kb); }
 .rp-row input:focus-visible { outline: 3px solid var(--w-accent); outline-offset: 3px; }

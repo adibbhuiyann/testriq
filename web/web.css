@@ -1351,7 +1351,7 @@
 @media (prefers-reduced-motion: reduce) { :root.tq-web .mk-paper p::before { animation: none; transform: scaleX(1); } :root.tq-web .mk-paper::after { animation: none; } }
 :root.tq-web.rm .mk-paper p::before { animation: none; transform: scaleX(1); }
 :root.tq-web.rm .mk-paper::after { animation: none; }
-:root.tq-web .rp-row input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
+:root.tq-web .rp-row input { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--w-muted); border-radius: 50%; background: transparent; transition: border-color var(--w-short) var(--w-ease); }
 :root.tq-web .rp-row input:checked { border: 7px solid var(--w-kb); }
 :root.tq-web .rp-row input:focus-visible { outline: 3px solid var(--w-accent); outline-offset: 3px; }
 
