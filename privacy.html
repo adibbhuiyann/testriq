@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0f1730">
+<meta name="theme-color" content="#333f11">
 <title>Privacy Policy · Testriq</title>
 <style>
-  body{margin:0;font:16px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;color:#17213a;background:#f4f6fb}
-  header{background:linear-gradient(115deg,#111a32,#243b78 65%,#4b4ce0);color:#fff;padding:40px 22px 34px}
+  body{margin:0;font:16px/1.65 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#1f260c;background:#fbf9f1}
+  header{background:#333f11;color:#fffdf6;padding:40px 22px 34px}
   header div,main{max-width:760px;margin:auto}
   header img{width:52px;height:52px;border-radius:15px;vertical-align:middle;margin-right:12px}
   header h1{display:inline-block;vertical-align:middle;margin:0;font-size:1.7rem;letter-spacing:-.03em}
-  header p{color:#cbd6ff;margin:14px 0 0}
+  header p{color:#d9d8b4;margin:14px 0 0}
   main{padding:26px 22px 60px}
-  section{background:#fff;border:1px solid #e6eaf2;border-radius:18px;padding:20px 22px;margin:0 0 16px}
+  section{border-top:1px solid #c4c19f;padding:22px 0;margin:0}section:first-child{border-top:0}
   h2{font-size:1.1rem;margin:0 0 8px;letter-spacing:-.01em}
   li{margin:4px 0}
-  a{color:#3968f5}
-  small{color:#71809a}
+  a{color:#4a5f10}
+  small{color:#62684a}
 </style>
 </head>
 <body>
-<header><div><img src="icon.svg" alt=""><h1>Testriq Privacy Policy</h1><p>Last updated: 24 December 2026 · Applies to the Testriq Android app and website</p></div></header>
+<header><div><img src="icon.svg" alt=""><h1>Testriq Privacy Policy</h1><p>Last updated: 26 December 2026 · Applies to the Testriq Android app and website</p></div></header>
 <main>
 <section>
   <h2>Who we are</h2>
@@ -35,6 +35,7 @@
     <li><b>Microphone</b> — used only while you answer a speaking question. Your device's speech recognition service (for example Google) converts speech to text.</li>
     <li><b>Voice recordings for pronunciation marking</b> — in IELTS speaking tests, while "Mark my pronunciation from my voice" is on (Settings → Examiner; on by default), your spoken answers are recorded. When the test ends, up to about two minutes of them are sent once, as one recording, to our AI service so the AI examiner can mark your pronunciation from your real voice. Our server passes the recording to Google's Gemini API for that marking and then asks Google to delete it; Testriq does not keep it. On your phone the recordings stay in the app's private storage until your next speaking test replaces them. Turn the setting off and only the text of your answers is sent.</li>
     <li><b>AI examiner</b> — when you request AI feedback, the text of your speaking or writing answers (and the voice recording described above) is sent to our AI service (a Cloudflare Worker) and processed by Google's Gemini API to produce your scores and corrections. Google's free API tier may use submitted content to improve its products. Do not include sensitive personal information in your answers.</li>
+    <li><b>Reports about the AI</b> — if you report something the AI examiner said, the app sends the words you reported, the reason you chose and the note you wrote, with the app version. They are saved on our server without your name, account or device, so we can look at the answer and improve the examiner.</li>
     <li><b>App and device identifier</b> — the app sends a random identifier created on your device (not linked to your name, phone number or advertising ID) and its version with AI requests. Our server uses it, together with your internet address, only to count each day's AI marks so everyone gets a fair share of the free service; your internet address is also used to limit how many usage counts (below) one network can send in a day. Old daily counts are deleted automatically.</li>
     <li><b>Usage counts</b> — so we can see how Testriq is used and improve it, the app sends anonymous counts to our server (a Cloudflare Worker): that the app was opened; that a test was started or finished, with its exam and skill (for example "IELTS Speaking"); that the app was used today, this week or this month; and, on the first launch, that it is a new install. It also sends the app version and whether it is the Android, Windows or web app. No name, account, answers or device identifier is sent. Our server works out your country from your internet address and adds one to daily totals; it does not keep your address with the counts. You can turn this off in Settings → Data &amp; privacy → Share usage counts.</li>
     <li><b>Password reset emails</b> — if you ask to reset your password, your email address is sent to our email provider (Brevo) to deliver a one-time code. The code expires after 15 minutes.</li>
