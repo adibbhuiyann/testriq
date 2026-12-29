@@ -1,46 +1,4 @@
 // ===== Testriq worker · PART 8 of 9 — paste this right after part 7 =====
-/* ---------------------------------------------------------------- a learner reports an AI answer
-   Saved without a name, account or device: what the AI said, why it was reported, and a note if the learner wrote one. */
-const REPORT_ABOUT = { writing: 'Writing feedback', speaking: 'Speaking feedback', live: 'Live examiner', weekly: 'Weekly report' };
-const REPORT_WHY = { offensive: 'Offensive or upsetting', wrong: 'Wrong or misleading', unfair: 'The band looks unfair', other: 'Something else' };
-async function reportAnswer(b, env) {
-  const DB = await database(env);
-  const version = /^\d{1,3}(\.\d{1,4}){1,3}$/.test(String(b.version || '')) ? String(b.version) : 'unknown';
-  await DB.prepare('INSERT INTO reports (day, about, why, said, note, version) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(today(), REPORT_ABOUT[b.about] ? b.about : 'other', REPORT_WHY[b.why] ? b.why : 'other', str(b.said, 1500), str(b.note, 500), version)
-    .run();
-  await DB.prepare('DELETE FROM reports WHERE id <= (SELECT MAX(id) FROM reports) - 1000').run().catch(() => {});
-  return { ok: true };
-}
-
-/* ---------------------------------------------------------------- the owner's stats page (/stats) */
-const STATS_COOKIE = 'tq_stats';
-async function hmacHex(key, msg) {
-  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)));
-}
-const statsPass = async (env, exp) => exp + '.' + (await hmacHex(env.STATS_KEY, 'testriq-stats:' + exp));
-async function statsSignedIn(req, env) {
-  const c = (req.headers.get('Cookie') || '').split(/;\s*/).find((x) => x.startsWith(STATS_COOKIE + '='));
-  if (!c) return false;
-  const v = c.slice(STATS_COOKIE.length + 1);
-  const exp = Number(v.split('.')[0]);
-  return Number.isFinite(exp) && exp > Date.now() && sameText(v, await statsPass(env, exp));
-}
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-const COUNTRY = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
-const countryName = (cc) => {
-  if (cc === 'unknown') return 'Not known';
-  try {
-    return (COUNTRY && COUNTRY.of(cc)) || cc;
-  } catch {
-    return cc;
-  }
-};
-const PLATFORM_NAME = { android: 'Android app', windows: 'Windows app', web: 'Web app' };
-const dateLabel = (d, long) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}), timeZone: 'UTC' });
-
 function statsShell(body, nonce = '') {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Testriq stats</title>
@@ -97,7 +55,9 @@ button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button
 }
 // Tapping or hovering a day's bar shows that day's numbers above the chart (the same numbers are in the table).
 const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
-document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();`;
+document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();
+(function(){var t=document.getElementById('dl');if(!t||!t.hasAttribute('data-play'))return;function put(id,v){document.getElementById(id).textContent=v}
+fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var __name=function(f){return f},g=(${countFiles})(l,{});put('dl-exe',g.exe.toLocaleString('en-US'));put('dl-apk',g.apk.toLocaleString('en-US'));put('dl-all',(Number(t.getAttribute('data-play'))+g.exe+g.apk).toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
 
 function statsLogin(msg = '') {
   return statsShell(`<header><h1>Testriq stats</h1></header>
@@ -127,12 +87,74 @@ function dailyChart(days, byDay) {
 <div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
 <div class="xaxis" aria-hidden="true">${x}</div></div>`;
 }
-function shareList(rows, name) {
+function shareList(rows, name, counts = false) {
   const total = rows.reduce((a, r) => a + r.n, 0);
   if (!total) return '<p class="muted small">Nothing counted yet.</p>';
   return `<ul class="shares">${rows.map((r) => {
     const pct = Math.round((r.n / total) * 100);
-    return `<li><span>${esc(name(r.detail))}</span><span class="v">${pct < 1 ? '<1' : pct}%</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
+    return `<li><span>${esc(name(r.detail))}</span><span class="v">${counts ? fmt(r.n) : (pct < 1 ? '&lt;1' : pct) + '%'}</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
   }).join('')}</ul>`;
+}
+async function statsDashboard(env, url) {
+  const DB = await database(env);
+  const range = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
+  const now = today();
+  const since = dayShift(now, -(range - 1));
+  const monthStart = now.slice(0, 8) + '01';
+  const from = [since, monthStart, weekStart(now)].sort()[0];
+  const rows = (await DB.prepare('SELECT day, name, detail, n FROM stats WHERE day >= ?').bind(from).all()).results || [];
+  const sum = (f) => rows.reduce((a, r) => (f(r) ? a + r.n : a), 0);
+  const inRange = (r) => r.day >= since;
+  const days = Array.from({ length: range }, (_, i) => dayShift(since, i));
+  const byDay = Object.fromEntries(days.map((d) => [d, { users: 0, fresh: 0, opens: 0 }]));
+  for (const r of rows) {
+    if (!byDay[r.day]) continue;
+    if (r.name === 'day') byDay[r.day].users += r.n;
+    if (r.name === 'new') byDay[r.day].fresh += r.n;
+    if (r.name === 'open') byDay[r.day].opens += r.n;
+  }
+  const group = (name) => {
+    const m = new Map();
+    rows.filter((r) => inRange(r) && r.name === name).forEach((r) => m.set(r.detail, (m.get(r.detail) || 0) + r.n));
+    return [...m].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
+  };
+  const tests = new Map();
+  rows.filter((r) => inRange(r) && (r.name === 'start' || r.name === 'finish')).forEach((r) => {
+    const t = tests.get(r.detail) || { start: 0, finish: 0 };
+    t[r.name] += r.n;
+    tests.set(r.detail, t);
+  });
+  const testRows = [...tests].sort((a, b) => b[1].start - a[1].start || a[0].localeCompare(b[0]));
+  const countries = group('country');
+  const topCountries = countries.slice(0, 8);
+  const rest = countries.slice(8).reduce((a, r) => a + r.n, 0);
+  if (rest) topCountries.push({ detail: 'other', n: rest });
+  const tile = (label, v, note, lead) => `<div class="tile${lead ? ' lead' : ''}"><span class="muted small">${label}</span><b>${fmt(v)}</b>${note ? `<span class="muted small">${note}</span>` : ''}</div>`;
+  const any = rows.length > 0;
+  const told = (await DB.prepare('SELECT day, about, why, said, note, version FROM reports ORDER BY id DESC LIMIT 30').all().catch(() => ({}))).results || [];
+  const nonce = randomHex(12);
+  const downloads = await downloadsCard(env, DB);
+  const splitFrom = ((await DB.prepare("SELECT MIN(day) AS d FROM stats WHERE name = 'newon'").first().catch(() => null)) || {}).d;
+  const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
+<nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
+<section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
+${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
+${downloads.html}
+<section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
+<p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
+${dailyChart(days, byDay)}
+<details><summary>See the numbers</summary><table><thead><tr><th>Day</th><th class="n">Users</th><th class="n">New</th><th class="n">App opens</th></tr></thead><tbody>${days.slice().reverse().map((d) => `<tr><td>${esc(dateLabel(d, true))}</td><td class="n">${fmt(byDay[d].users)}</td><td class="n">${fmt(byDay[d].fresh)}</td><td class="n">${fmt(byDay[d].opens)}</td></tr>`).join('')}</tbody></table></details></section>
+<section class="card" aria-labelledby="tests-h"><h2 id="tests-h">Tests</h2><p class="muted small">Started and finished in the last ${range} days.</p>
+${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Started</th><th class="n">Finished</th></tr></thead><tbody>${testRows.map(([k, t]) => `<tr><td>${esc(k.replace('-', ' '))}</td><td class="n">${fmt(t.start)}</td><td class="n">${fmt(t.finish)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No tests counted yet.</p>'}</section>
+<div class="grid">
+<section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
+<section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
+<h2 id="new-h" style="margin-top:18px">New devices by app</h2><p class="muted small">First opens${splitFrom && splitFrom > since ? `, counted since ${esc(dateLabel(splitFrom))}` : ` in the last ${range} days`}.</p>${shareList(group('newon'), (d) => PLATFORM_NAME[d] || d, true)}
+<h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
+</div>
+<section class="card" aria-labelledby="rep-h"><h2 id="rep-h">Reported AI answers</h2><p class="muted small">What learners reported from inside the app, newest first.</p>
+${told.length ? `<table><thead><tr><th>Day</th><th>About</th><th>What the AI said</th></tr></thead><tbody>${told.map((r) => `<tr><td>${esc(dateLabel(r.day, true))}</td><td>${esc(REPORT_ABOUT[r.about] || 'Other')}<br><span class="muted small">${esc(REPORT_WHY[r.why] || 'Something else')}, version ${esc(r.version || '')}</span></td><td>${esc(r.said || '')}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing reported.</p>'}</section>
+<p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
+  return { html: statsShell(body, nonce), nonce, live: downloads.live };
 }
 // ===== end of PART 8 of 9 — now paste part 9 =====
