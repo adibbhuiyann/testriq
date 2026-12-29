@@ -232,4 +232,20 @@ async function limit(env, req, kind) {
 }
 const ACCOUNT_KIND = { 'account.signup': 'signup', 'account.login': 'login', 'account.resetRequest': 'reset', 'account.resetConfirm': 'login', 'account.google': 'google', 'account.pull': 'sync', 'account.push': 'sync' };
 
+/* ---------------------------------------------------------------- usage counts (anonymous) */
+// The app sends small counts so the owner can see how Testriq is used: the app opened, a test started or
+// finished (its exam and skill only), and "this device used Testriq" once a day, week and month. The app
+// keeps those once-a-day marks itself, so the server never needs a device id: it adds to daily totals and
+// stores nothing else. The owner reads them at /stats with the STATS_KEY secret.
+const STAT_ONCE = new Set(['day', 'week', 'month', 'new']);
+const STAT_TESTS = new Set(['start', 'finish']);
+const STAT_EXAMS = new Set(['IELTS', 'SAT', 'PTE']);
+const STAT_PLATFORMS = new Set(['android', 'windows', 'web']);
+const dayShift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const weekStart = (d) => dayShift(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
+function statDay(d, now) {
+  // the day it happened on the device (counts wait on the phone while it is offline), up to a week back
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return now;
+  return d <= now && d >= dayShift(now, -7) ? d : now;
+}
 // ===== end of PART 6 of 9 — now paste part 7 =====

@@ -1425,9 +1425,9 @@ async function reportAnswer(b, env) {
 
 /* ---------------------------------------------------------------- downloads, for the owner's stats page
    Google Play: the monthly install reports Google saves for the developer account, read with a service
-   account that can only read reports. Google posts them 3 to 7 days late. Windows and the older Android
-   file: the public download counts of the GitHub releases. The last good numbers are kept, so a slow or
-   busy service never empties the page. */
+   account that can only read reports. Google posts them 3 to 7 days late. Windows and the Android file:
+   the public download counts of the GitHub releases. Only the newest version of each is counted. The last
+   good numbers are kept, so a slow or busy service never empties the page. */
 const PLAY_APP = 'com.symetree.testriq';
 const RELEASES = 'https://api.github.com/repos/adibbhuiyann/testriq/releases?per_page=100';
 const sayable = (msg) => Object.assign(new Error(msg), { sayable: true });
@@ -1458,12 +1458,13 @@ function playRows(buf) {
   const b = new Uint8Array(buf);
   const text = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8').decode(b);
   const [head = [], ...rows] = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split(',').map((c) => c.replace(/^\uFEFF/, '').replace(/^"|"$/g, '').trim()));
-  const col = (name) => head.findIndex((h) => h.toLowerCase() === name);
-  const day = col('date');
-  const got = [col('daily device installs'), col('install events')].find((i) => i >= 0) ?? -1;
-  const active = col('active device installs');
-  if (day < 0 || got < 0) return [];
-  return rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[day])).map((r) => ({ day: r[day], n: Number(r[got]) || 0, active: active >= 0 ? Number(r[active]) || 0 : null }));
+  const col = (re) => head.findIndex((h) => re.test(h));
+  const day = col(/^date$/i);
+  const version = col(/^app version/i);
+  const got = [col(/^daily device installs$/i), col(/^install events$/i)].find((i) => i >= 0) ?? -1;
+  const active = col(/^(active|current) device installs$/i);
+  if (day < 0 || version < 0 || got < 0) return [];
+  return rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[day])).map((r) => ({ day: r[day], code: Number(r[version]) || 0, n: Number(r[got]) || 0, active: active >= 0 ? Number(r[active]) || 0 : null }));
 }
 async function playDownloads(env) {
   const bucket = (String(env.PLAY_BUCKET || '').match(/pubsite_prod[\w-]*/) || [])[0];
@@ -1477,19 +1478,28 @@ async function playDownloads(env) {
     return r;
   };
   const list = await (await get('?maxResults=1000&fields=items(name)&prefix=' + encodeURIComponent('stats/installs/installs_' + PLAY_APP + '_'))).json();
-  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_overview\.csv$/.test(n)).sort().slice(-36);
+  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_app_version\.csv$/.test(n)).sort().slice(-24);
   if (!files.length) throw sayable('Connected. Google has not posted a report for Testriq yet.');
   const rows = (await Promise.all(files.map(async (n) => playRows(await (await get('/' + encodeURIComponent(n) + '?alt=media')).arrayBuffer())))).flat().sort((a, b) => (a.day < b.day ? -1 : 1));
   if (!rows.length) throw sayable('Connected. The report from Google is still empty.');
-  const last = rows[rows.length - 1];
-  return { total: rows.reduce((a, r) => a + r.n, 0), active: last.active, upTo: last.day };
+  const code = Math.max(...rows.map((r) => r.code));
+  const mine = rows.filter((r) => r.code === code);
+  return { code, total: mine.reduce((a, r) => a + r.n, 0), active: mine[mine.length - 1].active, upTo: rows[rows.length - 1].day };
 }
 async function githubDownloads() {
   const r = await fetch(RELEASES, { headers: { 'User-Agent': 'testriq-stats', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error('GitHub ' + r.status);
-  const files = (await r.json()).flatMap((x) => x.assets || []);
-  const count = (end) => files.filter((f) => String(f.name).endsWith(end)).reduce((a, f) => a + (Number(f.download_count) || 0), 0);
-  return { exe: count('.exe'), apk: count('.apk') };
+  return newestFiles(await r.json());
+}
+// The page's script runs this too (when GitHub does not answer the server), so it stays plain and on its own.
+// (Cloudflare's build wraps functions in __name(), so the page's script has its own.)
+function newestFiles(list) {
+  const from = (test, end, version) => {
+    const x = (Array.isArray(list) ? list : []).find((x) => !x.draft && test.test(x.tag_name || ''));
+    if (!x) return { n: 0, version: '' };
+    return { n: (x.assets || []).reduce((a, f) => (String(f.name).endsWith(end) ? a + (Number(f.download_count) || 0) : a), 0), version: (String(x[version]).match(/\d+(\.\d+)+/) || [''])[0] };
+  };
+  return { exe: from(/^windows$/, '.exe', 'body'), apk: from(/^v\d/, '.apk', 'tag_name') };
 }
 // The saved numbers while they are fresh, otherwise new ones; the saved ones again if the service does not answer.
 async function keptCount(DB, k, minutes, load) {
@@ -1513,20 +1523,21 @@ async function downloadsCard(env, DB) {
   const p = play.data;
   const g = git.data;
   const row = (name, sub, cell) => `<tr><td>${name}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</td>${cell}</tr>`;
+  const git1 = (id) => `<span id="${id}-v">${g && g[id].version ? 'Version ' + esc(g[id].version) + ', from' : 'From'} GitHub</span>`;
   const num = (v, id = '') => `<td class="n"${id ? ` id="${id}"` : ''}>${v == null ? '<span class="muted">…</span>' : fmt(v)}</td>`;
   const playSub = p
-    ? `Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
+    ? `Version code ${fmt(p.code)}. Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
     : on
       ? esc(play.problem)
       : 'Not connected yet. Add PLAY_KEY and PLAY_BUCKET in Cloudflare (SETUP.md has the steps).';
-  const known = (p ? p.total : 0) + (g ? g.exe + g.apk : 0);
+  const known = (p ? p.total : 0) + (g ? g.exe.n + g.apk.n : 0);
   return {
     live: !g,
-    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">All downloads since the first release.</p>
+    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">Only the newest version of each app.</p>
 <table id="dl"${g ? '' : ` data-play="${p ? p.total : 0}"`}><thead><tr><th>From</th><th class="n">Downloads</th></tr></thead><tbody>
 ${row('Google Play', playSub, p ? num(p.total) : '<td class="n"><span class="muted">Not yet</span></td>')}
-${row('Windows app', 'From GitHub', num(g && g.exe, 'dl-exe'))}
-${row('Android file', 'From GitHub, before Google Play', num(g && g.apk, 'dl-apk'))}
+${row('Windows app', git1('exe'), num(g && g.exe.n, 'dl-exe'))}
+${row('Android file', git1('apk'), num(g && g.apk.n, 'dl-apk'))}
 <tr><th scope="row">${p ? 'Total' : 'Total without Google Play'}</th>${num(g ? known : null, 'dl-all').replace('<td', '<td style="font-weight:650"')}</tr></tbody></table>
 <p class="muted small" style="margin-top:8px">GitHub counts every time a file is fetched, so your own downloads, repeats and robots are in these numbers.</p></section>`,
   };
@@ -1618,7 +1629,7 @@ button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button
 const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
 document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();
 (function(){var t=document.getElementById('dl');if(!t||!t.hasAttribute('data-play'))return;function put(id,v){document.getElementById(id).textContent=v}
-fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var e=0,a=0;l.forEach(function(x){(x.assets||[]).forEach(function(f){if(/\\.exe$/.test(f.name))e+=f.download_count;if(/\\.apk$/.test(f.name))a+=f.download_count})});put('dl-exe',e.toLocaleString('en-US'));put('dl-apk',a.toLocaleString('en-US'));put('dl-all',(Number(t.getAttribute('data-play'))+e+a).toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
+fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var __name=function(f){return f},g=(${newestFiles})(l),n=Number(t.getAttribute('data-play'));['exe','apk'].forEach(function(k){n+=g[k].n;put('dl-'+k,g[k].n.toLocaleString('en-US'));if(g[k].version)put(k+'-v','Version '+g[k].version+', from GitHub')});put('dl-all',n.toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
 
 function statsLogin(msg = '') {
   return statsShell(`<header><h1>Testriq stats</h1></header>

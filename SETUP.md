@@ -126,7 +126,7 @@ From version 1.0.3.6 the app sends anonymous usage counts (the app opened, tests
 2. Open your Worker address with `/stats` at the end (for example `https://testriq.adibbhuiyan019.workers.dev/stats`), type the password and tap **Show stats**. The page remembers your phone or computer for 30 days; **Sign out** forgets it.
 3. Check it: the Worker address shows `"stats": true`. Numbers appear once people use version 1.0.3.6 or later. Days run on GMT.
 
-The **Downloads** part of the page counts the Windows and Android files on GitHub by itself. Google Play needs one more step.
+The **Downloads** part of the page counts the newest Windows and Android files on GitHub by itself, and only the newest version of each app. Google Play needs one more step.
 
 ### Google Play downloads on the stats page (optional, 15 minutes)
 
