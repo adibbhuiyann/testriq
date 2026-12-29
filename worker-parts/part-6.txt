@@ -1,22 +1,4 @@
 // ===== Testriq worker · PART 6 of 9 — paste this right after part 5 =====
-async function resetRequest(DB, b, env, now) {
-  if (!env.BREVO_KEY || !env.MAIL_FROM) throw fail(501, 'NO_MAIL', "Password reset by email isn't set up on this server yet.");
-  const email = cleanEmail(b.email);
-  const u = await DB.prepare('SELECT uid, name FROM users WHERE email = ?').bind(email).first();
-  if (!u) throw fail(404, 'NOT_FOUND', 'No Testriq account uses this email. Check the spelling, or create an account.');
-  const r = await DB.prepare('SELECT * FROM resets WHERE email = ?').bind(email).first();
-  if (r && now - (r.sent || 0) < 45e3) throw fail(429, 'TOO_SOON', 'We just sent a code. Please wait a minute before asking for another.');
-  if (r && r.day === today() && (r.count || 0) >= 5) throw fail(429, 'TOO_MANY_CODES', 'Too many codes today. Please try again tomorrow.');
-  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-  await DB.prepare(
-    'INSERT INTO resets (email, hash, expires, tries, sent, day, count) VALUES (?, ?, ?, 0, ?, ?, 1) ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, expires = excluded.expires, tries = 0, sent = excluded.sent, count = CASE WHEN resets.day = excluded.day THEN resets.count + 1 ELSE 1 END, day = excluded.day',
-  )
-    .bind(email, await sha256(email + ':' + code), now + 15 * 60e3, now, today())
-    .run();
-  const m = resetEmail(u.name || '', code);
-  await sendMail(env, email, `${code} is your Testriq code`, m.html, m.text);
-  return { ok: true, sent: true };
-}
 async function resetConfirm(DB, b, now) {
   const email = cleanEmail(b.email);
   const code = String(b.code || '').replace(/\D/g, '');
@@ -248,4 +230,48 @@ function statDay(d, now) {
   if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return now;
   return d <= now && d >= dayShift(now, -7) ? d : now;
 }
+async function usageCounts(b, req, env) {
+  const DB = await database(env);
+  const now = today();
+  const platform = STAT_PLATFORMS.has(b.platform) ? b.platform : 'web';
+  const version = /^\d{1,3}(\.\d{1,4}){1,3}$/.test(String(b.version || '')) ? String(b.version) : 'unknown';
+  const cc = String(req.cf?.country || '');
+  const country = /^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc : 'unknown';
+  const add = new Map();
+  const bump = (day, name, detail = '') => add.set(day + '|' + name + '|' + detail, (add.get(day + '|' + name + '|' + detail) || 0) + 1);
+  const seen = new Map();
+  for (const e of arr(b.events, 60)) {
+    if (!e || typeof e.n !== 'string') continue;
+    const day = statDay(e.d, now);
+    const k = e.n + day;
+    seen.set(k, (seen.get(k) || 0) + 1);
+    if (e.n === 'open') {
+      if (seen.get(k) <= 30) bump(day, 'open');
+    } else if (STAT_ONCE.has(e.n)) {
+      if (seen.get(k) > 1) continue; // one device sends each of these once a day at most
+      bump(day, e.n);
+      if (e.n === 'new') bump(day, 'newon', platform);
+      if (e.n === 'day') {
+        bump(day, 'platform', platform);
+        bump(day, 'version', version);
+        bump(day, 'country', country);
+      }
+    } else if (STAT_TESTS.has(e.n)) {
+      const x = str(e.x, 40);
+      const cut = x.indexOf('-');
+      const exam = x.slice(0, cut);
+      const skill = x.slice(cut + 1);
+      if (cut < 1 || !STAT_EXAMS.has(exam) || !/^[A-Za-z][A-Za-z &]{0,30}$/.test(skill) || seen.get(k) > 40) continue;
+      bump(day, e.n, exam + '-' + skill);
+    }
+  }
+  if (!add.size) return { ok: true, counted: 0 };
+  const up = 'INSERT INTO stats (day, name, detail, n) VALUES (?, ?, ?, ?) ON CONFLICT(day, name, detail) DO UPDATE SET n = n + excluded.n';
+  await DB.batch([...add].slice(0, 80).map(([key, n]) => {
+    const [day, name, detail] = key.split('|');
+    return DB.prepare(up).bind(day, name, detail, n);
+  }));
+  return { ok: true, counted: add.size };
+}
+
 // ===== end of PART 6 of 9 — now paste part 7 =====

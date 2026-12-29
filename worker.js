@@ -1426,9 +1426,11 @@ async function reportAnswer(b, env) {
 /* ---------------------------------------------------------------- downloads, for the owner's stats page
    Google Play: the monthly install reports Google saves for the developer account, read with a service
    account that can only read reports. Google posts them 3 to 7 days late. Windows and the Android file:
-   the public download counts of the GitHub releases. Only the newest version of each is counted. The last
-   good numbers are kept, so a slow or busy service never empties the page. */
+   the public download counts of the GitHub releases. Counted from Android 1.0.3.7 and Windows 1.0.3.6 on,
+   every later version included. The last good numbers are kept, so a slow or busy service never empties the
+   page, and a file that is replaced on GitHub (each new Windows version is) keeps its count here. */
 const PLAY_APP = 'com.symetree.testriq';
+const PLAY_FROM = 148; // the version code of Android 1.0.3.7
 const RELEASES = 'https://api.github.com/repos/adibbhuiyann/testriq/releases?per_page=100';
 const sayable = (msg) => Object.assign(new Error(msg), { sayable: true });
 const b64url = (x) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1466,7 +1468,7 @@ function playRows(buf) {
   if (day < 0 || version < 0 || got < 0) return [];
   return rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[day])).map((r) => ({ day: r[day], code: Number(r[version]) || 0, n: Number(r[got]) || 0, active: active >= 0 ? Number(r[active]) || 0 : null }));
 }
-async function playDownloads(env) {
+async function playDownloads(env, saved) {
   const bucket = (String(env.PLAY_BUCKET || '').match(/pubsite_prod[\w-]*/) || [])[0];
   if (!bucket) throw sayable('PLAY_BUCKET should look like gs://pubsite_prod_… Copy it again from Play Console.');
   const token = await playToken(env);
@@ -1478,28 +1480,50 @@ async function playDownloads(env) {
     return r;
   };
   const list = await (await get('?maxResults=1000&fields=items(name)&prefix=' + encodeURIComponent('stats/installs/installs_' + PLAY_APP + '_'))).json();
-  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_app_version\.csv$/.test(n)).sort().slice(-24);
+  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_app_version\.csv$/.test(n)).sort();
   if (!files.length) throw sayable('Connected. Google has not posted a report for Testriq yet.');
-  const rows = (await Promise.all(files.map(async (n) => playRows(await (await get('/' + encodeURIComponent(n) + '?alt=media')).arrayBuffer())))).flat().sort((a, b) => (a.day < b.day ? -1 : 1));
+  // a month that ended a while ago does not change any more, so it is read once and remembered
+  const months = {};
+  let rows = [];
+  await Promise.all(files.map(async (n, i) => {
+    const m = n.match(/_(\d{6})_app_version/)[1];
+    const known = saved && saved.months ? saved.months[m] : undefined;
+    if (known !== undefined && i < files.length - 2) return void (months[m] = known);
+    const all = playRows(await (await get('/' + encodeURIComponent(n) + '?alt=media')).arrayBuffer());
+    months[m] = all.reduce((a, r) => (r.code >= PLAY_FROM ? a + r.n : a), 0);
+    rows = rows.concat(all);
+  }));
   if (!rows.length) throw sayable('Connected. The report from Google is still empty.');
-  const code = Math.max(...rows.map((r) => r.code));
-  const mine = rows.filter((r) => r.code === code);
-  return { code, total: mine.reduce((a, r) => a + r.n, 0), active: mine[mine.length - 1].active, upTo: rows[rows.length - 1].day };
+  const upTo = rows.reduce((a, r) => (r.day > a ? r.day : a), '');
+  const now = rows.filter((r) => r.day === upTo && r.code >= PLAY_FROM);
+  return { months, total: Object.values(months).reduce((a, n) => a + n, 0), active: now.some((r) => r.active == null) ? null : now.reduce((a, r) => a + r.active, 0), upTo };
 }
-async function githubDownloads() {
+async function githubDownloads(saved) {
   const r = await fetch(RELEASES, { headers: { 'User-Agent': 'testriq-stats', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error('GitHub ' + r.status);
-  return newestFiles(await r.json());
+  return countFiles(await r.json(), (saved && saved.files) || {});
 }
+// Adds up the installer files from the first counted version on. `old` is what was counted before, by file id.
 // The page's script runs this too (when GitHub does not answer the server), so it stays plain and on its own.
 // (Cloudflare's build wraps functions in __name(), so the page's script has its own.)
-function newestFiles(list) {
-  const from = (test, end, version) => {
-    const x = (Array.isArray(list) ? list : []).find((x) => !x.draft && test.test(x.tag_name || ''));
-    if (!x) return { n: 0, version: '' };
-    return { n: (x.assets || []).reduce((a, f) => (String(f.name).endsWith(end) ? a + (Number(f.download_count) || 0) : a), 0), version: (String(x[version]).match(/\d+(\.\d+)+/) || [''])[0] };
-  };
-  return { exe: from(/^windows$/, '.exe', 'body'), apk: from(/^v\d/, '.apk', 'tag_name') };
+function countFiles(list, old) {
+  const from = { exe: [1, 0, 3, 6], apk: [1, 0, 3, 7] };
+  const files = { ...old };
+  const total = { exe: 0, apk: 0 };
+  (Array.isArray(list) ? list : []).forEach((x) => {
+    // the Windows release keeps one tag, "windows", and names its version in the text
+    const v = ((/^v\d/.test(x.tag_name || '') ? x.tag_name : String(x.body)).match(/\d+(\.\d+)+/) || ['0'])[0].split('.').map(Number);
+    if (x.draft) return;
+    (x.assets || []).forEach((f) => {
+      const kind = String(f.name).split('.').pop();
+      if (!from[kind]) return;
+      const i = from[kind].findIndex((n, k) => (v[k] || 0) !== n);
+      if (i >= 0 && (v[i] || 0) < from[kind][i]) return;
+      files[f.id] = [kind, Math.max(Number(f.download_count) || 0, files[f.id] ? files[f.id][1] : 0)];
+    });
+  });
+  Object.values(files).forEach(([kind, n]) => (total[kind] += n));
+  return { files, exe: total.exe, apk: total.apk };
 }
 // The saved numbers while they are fresh, otherwise new ones; the saved ones again if the service does not answer.
 async function keptCount(DB, k, minutes, load) {
@@ -1510,34 +1534,35 @@ async function keptCount(DB, k, minutes, load) {
   } catch {}
   if (saved && Date.now() - row.at < minutes * 60000) return { data: saved };
   try {
-    const data = await load();
+    const data = await load(saved);
     await DB.prepare('INSERT OR REPLACE INTO downloads (k, v, at) VALUES (?, ?, ?)').bind(k, JSON.stringify(data), Date.now()).run().catch(() => {});
     return { data };
   } catch (e) {
     return { data: saved, problem: e.sayable ? e.message : 'No answer just now. Open this page again in a few minutes.' };
   }
 }
+const playOn = (env) => !!(env.PLAY_KEY && env.PLAY_BUCKET);
+const readDownloads = (env, DB, fresh = false) => Promise.all([playOn(env) ? keptCount(DB, 'play', fresh ? 0 : 180, (saved) => playDownloads(env, saved)) : {}, keptCount(DB, 'github', fresh ? 0 : 30, githubDownloads)]);
 async function downloadsCard(env, DB) {
-  const on = !!(env.PLAY_KEY && env.PLAY_BUCKET);
-  const [play, git] = await Promise.all([on ? keptCount(DB, 'play', 180, () => playDownloads(env)) : {}, keptCount(DB, 'github', 30, githubDownloads)]);
+  const on = playOn(env);
+  const [play, git] = await readDownloads(env, DB);
   const p = play.data;
   const g = git.data;
   const row = (name, sub, cell) => `<tr><td>${name}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</td>${cell}</tr>`;
-  const git1 = (id) => `<span id="${id}-v">${g && g[id].version ? 'Version ' + esc(g[id].version) + ', from' : 'From'} GitHub</span>`;
   const num = (v, id = '') => `<td class="n"${id ? ` id="${id}"` : ''}>${v == null ? '<span class="muted">…</span>' : fmt(v)}</td>`;
   const playSub = p
-    ? `Version code ${fmt(p.code)}. Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
+    ? `Version 1.0.3.7 and newer. Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
     : on
       ? esc(play.problem)
       : 'Not connected yet. Add PLAY_KEY and PLAY_BUCKET in Cloudflare (SETUP.md has the steps).';
-  const known = (p ? p.total : 0) + (g ? g.exe.n + g.apk.n : 0);
+  const known = (p ? p.total : 0) + (g ? g.exe + g.apk : 0);
   return {
     live: !g,
-    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">Only the newest version of each app.</p>
+    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">From Android 1.0.3.7 and Windows 1.0.3.6 onwards, every newer version added up.</p>
 <table id="dl"${g ? '' : ` data-play="${p ? p.total : 0}"`}><thead><tr><th>From</th><th class="n">Downloads</th></tr></thead><tbody>
 ${row('Google Play', playSub, p ? num(p.total) : '<td class="n"><span class="muted">Not yet</span></td>')}
-${row('Windows app', git1('exe'), num(g && g.exe.n, 'dl-exe'))}
-${row('Android file', git1('apk'), num(g && g.apk.n, 'dl-apk'))}
+${row('Windows app', 'Version 1.0.3.6 and newer, from GitHub', num(g && g.exe, 'dl-exe'))}
+${row('Android file', 'Version 1.0.3.7 and newer, from GitHub', num(g && g.apk, 'dl-apk'))}
 <tr><th scope="row">${p ? 'Total' : 'Total without Google Play'}</th>${num(g ? known : null, 'dl-all').replace('<td', '<td style="font-weight:650"')}</tr></tbody></table>
 <p class="muted small" style="margin-top:8px">GitHub counts every time a file is fetched, so your own downloads, repeats and robots are in these numbers.</p></section>`,
   };
@@ -1629,7 +1654,7 @@ button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button
 const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
 document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();
 (function(){var t=document.getElementById('dl');if(!t||!t.hasAttribute('data-play'))return;function put(id,v){document.getElementById(id).textContent=v}
-fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var __name=function(f){return f},g=(${newestFiles})(l),n=Number(t.getAttribute('data-play'));['exe','apk'].forEach(function(k){n+=g[k].n;put('dl-'+k,g[k].n.toLocaleString('en-US'));if(g[k].version)put(k+'-v','Version '+g[k].version+', from GitHub')});put('dl-all',n.toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
+fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var __name=function(f){return f},g=(${countFiles})(l,{});put('dl-exe',g.exe.toLocaleString('en-US'));put('dl-apk',g.apk.toLocaleString('en-US'));put('dl-all',(Number(t.getAttribute('data-play'))+g.exe+g.apk).toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
 
 function statsLogin(msg = '') {
   return statsShell(`<header><h1>Testriq stats</h1></header>
@@ -1772,6 +1797,11 @@ async function statsPage(req, env) {
 
 /* ---------------------------------------------------------------- router */
 export default {
+  // A few times a day (wrangler.jsonc, "triggers"): save the download counts, so the last count of a file
+  // that a new version replaces is not lost.
+  async scheduled(event, env, ctx) {
+    if (env.DB) ctx.waitUntil(database(env).then((DB) => readDownloads(env, DB, true)).catch(() => {}));
+  },
   async fetch(req, env, ctx) {
     // the owner's stats page is a page of its own, opened in a browser, not an app request
     if (new URL(req.url).pathname.replace(/\/+$/, '') === '/stats') return statsPage(req, env);

@@ -17,5 +17,7 @@
       "database_id": "2a05ee48-ee5f-47f2-af17-cbced33c0147"
     }
   ],
+  // Every six hours the server saves the download counts shown on the private stats page.
+  "triggers": { "crons": ["23 */6 * * *"] },
   "observability": { "enabled": true }
 }

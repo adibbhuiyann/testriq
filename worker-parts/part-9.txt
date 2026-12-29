@@ -42,6 +42,11 @@ async function statsPage(req, env) {
 
 /* ---------------------------------------------------------------- router */
 export default {
+  // A few times a day (wrangler.jsonc, "triggers"): save the download counts, so the last count of a file
+  // that a new version replaces is not lost.
+  async scheduled(event, env, ctx) {
+    if (env.DB) ctx.waitUntil(database(env).then((DB) => readDownloads(env, DB, true)).catch(() => {}));
+  },
   async fetch(req, env, ctx) {
     // the owner's stats page is a page of its own, opened in a browser, not an app request
     if (new URL(req.url).pathname.replace(/\/+$/, '') === '/stats') return statsPage(req, env);
