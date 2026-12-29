@@ -36,6 +36,9 @@
    - ZARA_VOICE  (Text)     the same for Zara Ahmed (optional: a voice named "Zara …"; without
                             either, Zara keeps the phone's own voice)
    - VOICE_MODEL (Text)     ElevenLabs model (optional, default eleven_multilingual_v2)
+   - PLAY_KEY    (Secret)   the whole JSON key file of a Google service account that may read your Play
+                            Console reports, for Google Play downloads on /stats (optional, see SETUP.md)
+   - PLAY_BUCKET (Text)     the Cloud Storage address of those reports, "gs://pubsite_prod_…" (optional)
 
    Fair use: with the D1 database bound, each phone (and each internet address) gets a
    daily number of AI marks, so one person can't use up the free Gemini quota for everyone.
@@ -994,6 +997,8 @@ async function database(env) {
       // 1.0.9: models whose free allowance is used up today, and what learners reported about the AI's answers
       env.DB.prepare('CREATE TABLE IF NOT EXISTS resting (k TEXT NOT NULL, model TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (k, model))'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, about TEXT NOT NULL, why TEXT NOT NULL, said TEXT, note TEXT, version TEXT)'),
+      // 1.0.10: the last download counts read from Google Play and GitHub, for the owner's stats page
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS downloads (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL)'),
     ]);
     // 1.0.3: how the account signs in ("password" or "google")
     try {
@@ -1380,6 +1385,7 @@ async function usageCounts(b, req, env) {
     } else if (STAT_ONCE.has(e.n)) {
       if (seen.get(k) > 1) continue; // one device sends each of these once a day at most
       bump(day, e.n);
+      if (e.n === 'new') bump(day, 'newon', platform);
       if (e.n === 'day') {
         bump(day, 'platform', platform);
         bump(day, 'version', version);
@@ -1415,6 +1421,115 @@ async function reportAnswer(b, env) {
     .run();
   await DB.prepare('DELETE FROM reports WHERE id <= (SELECT MAX(id) FROM reports) - 1000').run().catch(() => {});
   return { ok: true };
+}
+
+/* ---------------------------------------------------------------- downloads, for the owner's stats page
+   Google Play: the monthly install reports Google saves for the developer account, read with a service
+   account that can only read reports. Google posts them 3 to 7 days late. Windows and the older Android
+   file: the public download counts of the GitHub releases. The last good numbers are kept, so a slow or
+   busy service never empties the page. */
+const PLAY_APP = 'com.symetree.testriq';
+const RELEASES = 'https://api.github.com/repos/adibbhuiyann/testriq/releases?per_page=100';
+const sayable = (msg) => Object.assign(new Error(msg), { sayable: true });
+const b64url = (x) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function playToken(env) {
+  let k = null;
+  try {
+    k = JSON.parse(env.PLAY_KEY);
+  } catch {}
+  if (!k || !k.client_email || !/PRIVATE KEY/.test(k.private_key || '')) throw sayable('PLAY_KEY is not the whole key file. Copy everything from { to } and save it again.');
+  let jwt;
+  try {
+    const der = Uint8Array.from(atob(k.private_key.replace(/-----[^-]+-----|\s+/g, '')), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    const now = Math.floor(Date.now() / 1000);
+    const head = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({ iss: k.client_email, scope: 'https://www.googleapis.com/auth/devstorage.read_only', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+    jwt = head + '.' + b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head)));
+  } catch {
+    throw sayable('PLAY_KEY is damaged. Make a new key file and save it again.');
+  }
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }), signal: AbortSignal.timeout(6000) });
+  const d = await r.json().catch(() => ({}));
+  if (!d.access_token) throw sayable(r.status >= 500 ? 'Google is busy. Try again in a few minutes.' : 'Google did not accept PLAY_KEY. The key may have been deleted.');
+  return d.access_token;
+}
+// Google writes these files in UTF-16; the columns are found by name because their number can change
+function playRows(buf) {
+  const b = new Uint8Array(buf);
+  const text = new TextDecoder(b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8').decode(b);
+  const [head = [], ...rows] = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.split(',').map((c) => c.replace(/^\uFEFF/, '').replace(/^"|"$/g, '').trim()));
+  const col = (name) => head.findIndex((h) => h.toLowerCase() === name);
+  const day = col('date');
+  const got = [col('daily device installs'), col('install events')].find((i) => i >= 0) ?? -1;
+  const active = col('active device installs');
+  if (day < 0 || got < 0) return [];
+  return rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[day])).map((r) => ({ day: r[day], n: Number(r[got]) || 0, active: active >= 0 ? Number(r[active]) || 0 : null }));
+}
+async function playDownloads(env) {
+  const bucket = (String(env.PLAY_BUCKET || '').match(/pubsite_prod[\w-]*/) || [])[0];
+  if (!bucket) throw sayable('PLAY_BUCKET should look like gs://pubsite_prod_… Copy it again from Play Console.');
+  const token = await playToken(env);
+  const get = async (path) => {
+    const r = await fetch('https://storage.googleapis.com/storage/v1/b/' + bucket + '/o' + path, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(6000) });
+    if (r.status === 401 || r.status === 403) throw sayable('Google has not given this key access to the reports yet. A new permission can take a day.');
+    if (r.status === 404) throw sayable('Google does not know this report address. Copy PLAY_BUCKET again from Play Console.');
+    if (!r.ok) throw sayable('Google is busy. Try again in a few minutes.');
+    return r;
+  };
+  const list = await (await get('?maxResults=1000&fields=items(name)&prefix=' + encodeURIComponent('stats/installs/installs_' + PLAY_APP + '_'))).json();
+  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_overview\.csv$/.test(n)).sort().slice(-36);
+  if (!files.length) throw sayable('Connected. Google has not posted a report for Testriq yet.');
+  const rows = (await Promise.all(files.map(async (n) => playRows(await (await get('/' + encodeURIComponent(n) + '?alt=media')).arrayBuffer())))).flat().sort((a, b) => (a.day < b.day ? -1 : 1));
+  if (!rows.length) throw sayable('Connected. The report from Google is still empty.');
+  const last = rows[rows.length - 1];
+  return { total: rows.reduce((a, r) => a + r.n, 0), active: last.active, upTo: last.day };
+}
+async function githubDownloads() {
+  const r = await fetch(RELEASES, { headers: { 'User-Agent': 'testriq-stats', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  const files = (await r.json()).flatMap((x) => x.assets || []);
+  const count = (end) => files.filter((f) => String(f.name).endsWith(end)).reduce((a, f) => a + (Number(f.download_count) || 0), 0);
+  return { exe: count('.exe'), apk: count('.apk') };
+}
+// The saved numbers while they are fresh, otherwise new ones; the saved ones again if the service does not answer.
+async function keptCount(DB, k, minutes, load) {
+  const row = await DB.prepare('SELECT v, at FROM downloads WHERE k = ?').bind(k).first().catch(() => null);
+  let saved = null;
+  try {
+    saved = row ? JSON.parse(row.v) : null;
+  } catch {}
+  if (saved && Date.now() - row.at < minutes * 60000) return { data: saved };
+  try {
+    const data = await load();
+    await DB.prepare('INSERT OR REPLACE INTO downloads (k, v, at) VALUES (?, ?, ?)').bind(k, JSON.stringify(data), Date.now()).run().catch(() => {});
+    return { data };
+  } catch (e) {
+    return { data: saved, problem: e.sayable ? e.message : 'No answer just now. Open this page again in a few minutes.' };
+  }
+}
+async function downloadsCard(env, DB) {
+  const on = !!(env.PLAY_KEY && env.PLAY_BUCKET);
+  const [play, git] = await Promise.all([on ? keptCount(DB, 'play', 180, () => playDownloads(env)) : {}, keptCount(DB, 'github', 30, githubDownloads)]);
+  const p = play.data;
+  const g = git.data;
+  const row = (name, sub, cell) => `<tr><td>${name}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</td>${cell}</tr>`;
+  const num = (v, id = '') => `<td class="n"${id ? ` id="${id}"` : ''}>${v == null ? '<span class="muted">…</span>' : fmt(v)}</td>`;
+  const playSub = p
+    ? `Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
+    : on
+      ? esc(play.problem)
+      : 'Not connected yet. Add PLAY_KEY and PLAY_BUCKET in Cloudflare (SETUP.md has the steps).';
+  const known = (p ? p.total : 0) + (g ? g.exe + g.apk : 0);
+  return {
+    live: !g,
+    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">All downloads since the first release.</p>
+<table id="dl"${g ? '' : ` data-play="${p ? p.total : 0}"`}><thead><tr><th>From</th><th class="n">Downloads</th></tr></thead><tbody>
+${row('Google Play', playSub, p ? num(p.total) : '<td class="n"><span class="muted">Not yet</span></td>')}
+${row('Windows app', 'From GitHub', num(g && g.exe, 'dl-exe'))}
+${row('Android file', 'From GitHub, before Google Play', num(g && g.apk, 'dl-apk'))}
+<tr><th scope="row">${p ? 'Total' : 'Total without Google Play'}</th>${num(g ? known : null, 'dl-all').replace('<td', '<td style="font-weight:650"')}</tr></tbody></table>
+<p class="muted small" style="margin-top:8px">GitHub counts every time a file is fetched, so your own downloads, repeats and robots are in these numbers.</p></section>`,
+  };
 }
 
 /* ---------------------------------------------------------------- the owner's stats page (/stats) */
@@ -1501,7 +1616,9 @@ button:active{transform:scale(.97)}@media (prefers-reduced-motion:reduce){button
 }
 // Tapping or hovering a day's bar shows that day's numbers above the chart (the same numbers are in the table).
 const STATS_SCRIPT = `(function(){var o=document.getElementById('readout');if(!o)return;var base=o.innerHTML;function show(e){var t=e.target.closest('[data-day]');if(!t)return;o.textContent='';var b=document.createElement('b');b.textContent=t.getAttribute('data-users')+' users';o.append(t.getAttribute('data-day')+': ',b,', '+t.getAttribute('data-new')+' new, '+t.getAttribute('data-opens')+' app opens')}
-document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();`;
+document.addEventListener('pointerover',show);document.addEventListener('focusin',show);document.addEventListener('click',show);document.getElementById('chart').addEventListener('pointerleave',function(){o.innerHTML=base})})();
+(function(){var t=document.getElementById('dl');if(!t||!t.hasAttribute('data-play'))return;function put(id,v){document.getElementById(id).textContent=v}
+fetch('${RELEASES}').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){var e=0,a=0;l.forEach(function(x){(x.assets||[]).forEach(function(f){if(/\\.exe$/.test(f.name))e+=f.download_count;if(/\\.apk$/.test(f.name))a+=f.download_count})});put('dl-exe',e.toLocaleString('en-US'));put('dl-apk',a.toLocaleString('en-US'));put('dl-all',(Number(t.getAttribute('data-play'))+e+a).toLocaleString('en-US'))}).catch(function(){put('dl-exe','No answer');put('dl-apk','No answer');put('dl-all','No answer')})})();`;
 
 function statsLogin(msg = '') {
   return statsShell(`<header><h1>Testriq stats</h1></header>
@@ -1531,12 +1648,12 @@ function dailyChart(days, byDay) {
 <div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
 <div class="xaxis" aria-hidden="true">${x}</div></div>`;
 }
-function shareList(rows, name) {
+function shareList(rows, name, counts = false) {
   const total = rows.reduce((a, r) => a + r.n, 0);
   if (!total) return '<p class="muted small">Nothing counted yet.</p>';
   return `<ul class="shares">${rows.map((r) => {
     const pct = Math.round((r.n / total) * 100);
-    return `<li><span>${esc(name(r.detail))}</span><span class="v">${pct < 1 ? '<1' : pct}%</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
+    return `<li><span>${esc(name(r.detail))}</span><span class="v">${counts ? fmt(r.n) : (pct < 1 ? '&lt;1' : pct) + '%'}</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
   }).join('')}</ul>`;
 }
 async function statsDashboard(env, url) {
@@ -1577,10 +1694,13 @@ async function statsDashboard(env, url) {
   const any = rows.length > 0;
   const told = (await DB.prepare('SELECT day, about, why, said, note, version FROM reports ORDER BY id DESC LIMIT 30').all().catch(() => ({}))).results || [];
   const nonce = randomHex(12);
+  const downloads = await downloadsCard(env, DB);
+  const splitFrom = ((await DB.prepare("SELECT MIN(day) AS d FROM stats WHERE name = 'newon'").first().catch(() => null)) || {}).d;
   const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
 <nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
 <section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
 ${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
+${downloads.html}
 <section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
 <p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
 ${dailyChart(days, byDay)}
@@ -1590,16 +1710,17 @@ ${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Star
 <div class="grid">
 <section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
 <section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
+<h2 id="new-h" style="margin-top:18px">New devices by app</h2><p class="muted small">First opens${splitFrom && splitFrom > since ? `, counted since ${esc(dateLabel(splitFrom))}` : ` in the last ${range} days`}.</p>${shareList(group('newon'), (d) => PLATFORM_NAME[d] || d, true)}
 <h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
 </div>
 <section class="card" aria-labelledby="rep-h"><h2 id="rep-h">Reported AI answers</h2><p class="muted small">What learners reported from inside the app, newest first.</p>
 ${told.length ? `<table><thead><tr><th>Day</th><th>About</th><th>What the AI said</th></tr></thead><tbody>${told.map((r) => `<tr><td>${esc(dateLabel(r.day, true))}</td><td>${esc(REPORT_ABOUT[r.about] || 'Other')}<br><span class="muted small">${esc(REPORT_WHY[r.why] || 'Something else')}, version ${esc(r.version || '')}</span></td><td>${esc(r.said || '')}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing reported.</p>'}</section>
 <p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
-  return { html: statsShell(body, nonce), nonce };
+  return { html: statsShell(body, nonce), nonce, live: downloads.live };
 }
 async function statsPage(req, env) {
   const url = new URL(req.url);
-  const page = (html, status = 200, extra = {}, nonce = '') =>
+  const page = (html, status = 200, extra = {}, nonce = '', live = false) =>
     new Response(html, {
       status,
       headers: {
@@ -1608,7 +1729,7 @@ async function statsPage(req, env) {
         'X-Robots-Tag': 'noindex',
         'Referrer-Policy': 'same-origin',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}${live ? 'connect-src https://api.github.com; ' : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
         ...extra,
       },
     });
@@ -1634,8 +1755,8 @@ async function statsPage(req, env) {
   }
   if (req.method !== 'GET') return page(statsLogin(), 405);
   if (!(await statsSignedIn(req, env))) return page(statsLogin());
-  const { html, nonce } = await statsDashboard(env, url);
-  return page(html, 200, {}, nonce);
+  const { html, nonce, live } = await statsDashboard(env, url);
+  return page(html, 200, {}, nonce, live);
 }
 
 /* ---------------------------------------------------------------- router */
@@ -1671,7 +1792,7 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.9',
+          version: '1.0.10',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,

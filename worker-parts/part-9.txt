@@ -1,65 +1,7 @@
 // ===== Testriq worker · PART 9 of 9 — paste this right after part 8 =====
-async function statsDashboard(env, url) {
-  const DB = await database(env);
-  const range = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
-  const now = today();
-  const since = dayShift(now, -(range - 1));
-  const monthStart = now.slice(0, 8) + '01';
-  const from = [since, monthStart, weekStart(now)].sort()[0];
-  const rows = (await DB.prepare('SELECT day, name, detail, n FROM stats WHERE day >= ?').bind(from).all()).results || [];
-  const sum = (f) => rows.reduce((a, r) => (f(r) ? a + r.n : a), 0);
-  const inRange = (r) => r.day >= since;
-  const days = Array.from({ length: range }, (_, i) => dayShift(since, i));
-  const byDay = Object.fromEntries(days.map((d) => [d, { users: 0, fresh: 0, opens: 0 }]));
-  for (const r of rows) {
-    if (!byDay[r.day]) continue;
-    if (r.name === 'day') byDay[r.day].users += r.n;
-    if (r.name === 'new') byDay[r.day].fresh += r.n;
-    if (r.name === 'open') byDay[r.day].opens += r.n;
-  }
-  const group = (name) => {
-    const m = new Map();
-    rows.filter((r) => inRange(r) && r.name === name).forEach((r) => m.set(r.detail, (m.get(r.detail) || 0) + r.n));
-    return [...m].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
-  };
-  const tests = new Map();
-  rows.filter((r) => inRange(r) && (r.name === 'start' || r.name === 'finish')).forEach((r) => {
-    const t = tests.get(r.detail) || { start: 0, finish: 0 };
-    t[r.name] += r.n;
-    tests.set(r.detail, t);
-  });
-  const testRows = [...tests].sort((a, b) => b[1].start - a[1].start || a[0].localeCompare(b[0]));
-  const countries = group('country');
-  const topCountries = countries.slice(0, 8);
-  const rest = countries.slice(8).reduce((a, r) => a + r.n, 0);
-  if (rest) topCountries.push({ detail: 'other', n: rest });
-  const tile = (label, v, note, lead) => `<div class="tile${lead ? ' lead' : ''}"><span class="muted small">${label}</span><b>${fmt(v)}</b>${note ? `<span class="muted small">${note}</span>` : ''}</div>`;
-  const any = rows.length > 0;
-  const told = (await DB.prepare('SELECT day, about, why, said, note, version FROM reports ORDER BY id DESC LIMIT 30').all().catch(() => ({}))).results || [];
-  const nonce = randomHex(12);
-  const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
-<nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
-<section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
-${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
-<section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
-<p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
-${dailyChart(days, byDay)}
-<details><summary>See the numbers</summary><table><thead><tr><th>Day</th><th class="n">Users</th><th class="n">New</th><th class="n">App opens</th></tr></thead><tbody>${days.slice().reverse().map((d) => `<tr><td>${esc(dateLabel(d, true))}</td><td class="n">${fmt(byDay[d].users)}</td><td class="n">${fmt(byDay[d].fresh)}</td><td class="n">${fmt(byDay[d].opens)}</td></tr>`).join('')}</tbody></table></details></section>
-<section class="card" aria-labelledby="tests-h"><h2 id="tests-h">Tests</h2><p class="muted small">Started and finished in the last ${range} days.</p>
-${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Started</th><th class="n">Finished</th></tr></thead><tbody>${testRows.map(([k, t]) => `<tr><td>${esc(k.replace('-', ' '))}</td><td class="n">${fmt(t.start)}</td><td class="n">${fmt(t.finish)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No tests counted yet.</p>'}</section>
-<div class="grid">
-<section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
-<section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
-<h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
-</div>
-<section class="card" aria-labelledby="rep-h"><h2 id="rep-h">Reported AI answers</h2><p class="muted small">What learners reported from inside the app, newest first.</p>
-${told.length ? `<table><thead><tr><th>Day</th><th>About</th><th>What the AI said</th></tr></thead><tbody>${told.map((r) => `<tr><td>${esc(dateLabel(r.day, true))}</td><td>${esc(REPORT_ABOUT[r.about] || 'Other')}<br><span class="muted small">${esc(REPORT_WHY[r.why] || 'Something else')}, version ${esc(r.version || '')}</span></td><td>${esc(r.said || '')}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing reported.</p>'}</section>
-<p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
-  return { html: statsShell(body, nonce), nonce };
-}
 async function statsPage(req, env) {
   const url = new URL(req.url);
-  const page = (html, status = 200, extra = {}, nonce = '') =>
+  const page = (html, status = 200, extra = {}, nonce = '', live = false) =>
     new Response(html, {
       status,
       headers: {
@@ -68,7 +10,7 @@ async function statsPage(req, env) {
         'X-Robots-Tag': 'noindex',
         'Referrer-Policy': 'same-origin',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; ${nonce ? `script-src 'nonce-${nonce}'; ` : ''}${live ? 'connect-src https://api.github.com; ' : ''}form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
         ...extra,
       },
     });
@@ -94,8 +36,8 @@ async function statsPage(req, env) {
   }
   if (req.method !== 'GET') return page(statsLogin(), 405);
   if (!(await statsSignedIn(req, env))) return page(statsLogin());
-  const { html, nonce } = await statsDashboard(env, url);
-  return page(html, 200, {}, nonce);
+  const { html, nonce, live } = await statsDashboard(env, url);
+  return page(html, 200, {}, nonce, live);
 }
 
 /* ---------------------------------------------------------------- router */
@@ -131,7 +73,7 @@ export default {
         {
           ok: true,
           service: 'Testriq AI examiner',
-          version: '1.0.9',
+          version: '1.0.10',
           configured: !!env.GEMINI_KEY,
           accounts: !!env.DB,
           voice: !!env.GEMINI_KEY,

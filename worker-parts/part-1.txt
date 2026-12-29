@@ -37,6 +37,9 @@
    - ZARA_VOICE  (Text)     the same for Zara Ahmed (optional: a voice named "Zara …"; without
                             either, Zara keeps the phone's own voice)
    - VOICE_MODEL (Text)     ElevenLabs model (optional, default eleven_multilingual_v2)
+   - PLAY_KEY    (Secret)   the whole JSON key file of a Google service account that may read your Play
+                            Console reports, for Google Play downloads on /stats (optional, see SETUP.md)
+   - PLAY_BUCKET (Text)     the Cloud Storage address of those reports, "gs://pubsite_prod_…" (optional)
 
    Fair use: with the D1 database bound, each phone (and each internet address) gets a
    daily number of AI marks, so one person can't use up the free Gemini quota for everyone.
@@ -117,4 +120,41 @@ const DECIDE = `HOW TO DECIDE EACH BAND
 7. Too generous and too strict are equally harmful: the learner plans their study with this number. Give the band you would give again tomorrow.
 In "notHigher" say exactly what is missing for the next band up. Never write a band number inside "observation", "practice" or "summary": the app shows the number.`;
 
+const WRITING_LADDER = {
+  ta: `TASK ACHIEVEMENT (key "ta")
+9: every requirement fully met; the key features are chosen skilfully and shown with accurate detail.
+8: all requirements covered; key features clearly presented and illustrated; an occasional lapse in content.
+7: requirements covered; a clear overview; data grouped sensibly; main trends, differences or stages stand out but could be illustrated more fully.
+6: the task is addressed; an overview is attempted; key features are picked out and backed with figures, with some detail irrelevant, missing or inaccurate.
+5: figures or stages are reported one by one with no clear overview; key features only partly covered; data may be missing.
+4: few key features chosen; the data may be misread, or most of what matters is left out.`,
+  tr: `TASK RESPONSE (key "tr")
+9: the question is explored in depth; a clear, fully developed position answers every part; ideas are fully extended and well supported.
+8: every part answered well; a clear, developed position; ideas relevant, extended and supported, with a rare omission.
+7: the main parts answered; a clear position throughout; main ideas extended and supported, though some generalise too much or lose focus.
+6: the main parts addressed, some more fully than others; a relevant position, but the conclusion may be unclear or repetitive; ideas relevant, some not developed enough.
+5: the main parts only partly addressed; a position is there but not always clear; few main ideas, not sufficiently developed, some detail off the point.
+4: a minimal answer or one that misses the point; ideas hard to find, repeated or unsupported.`,
+  cc: `COHERENCE AND COHESION (key "cc")
+9: the reader never notices the linking; paragraphs managed skilfully.
+8: information in a logical order; all aspects of cohesion managed well; paragraphs used well.
+7: logical, with clear progression; a range of linking used flexibly, with some over- or under-use; each paragraph has a clear central topic.
+6: arranged so that the reader can follow; linking works but can be mechanical or faulty; reference words not always clear; paragraphs not always logical.
+5: some organisation, no clear overall progression; linking words missing, wrong or overused; ideas repeated because of weak reference; paragraphs may be missing.
+4: information not in a clear order; only basic linking, often wrong or repeated.`,
+  lr: `LEXICAL RESOURCE (key "lr")
+9: full flexibility and precision; very natural control; only rare slips.
+8: a wide range used fluently for precise meanings; uncommon words used skilfully with an occasional wrong choice; spelling errors rare.
+7: enough range for some flexibility and precision; some less common words and collocations; a few errors in word choice, form or spelling.
+6: an adequate range for the task; tries less common words, not always correctly; some spelling or word-form errors that do not get in the way.
+5: a limited range that just does the job; the same simple words repeated; noticeable errors in spelling or word form that can slow the reader.
+4: basic words used again and again; many errors that strain the reader.`,
+  gr: `GRAMMATICAL RANGE AND ACCURACY (key "gr")
+9: a wide range used with full control; only rare slips.
+8: a wide range of structures; most sentences free of errors; punctuation well managed.
+7: a variety of complex structures; error-free sentences are frequent; good control, with a few errors that remain.
+6: a mix of simple and complex sentences; the complex ones are less accurate; some errors, which rarely reduce understanding.
+5: a limited range; complex sentences are tried but usually faulty; errors are frequent and can cause some difficulty.
+4: a very limited range; few subordinate clauses; most sentences contain errors.`,
+};
 // ===== end of PART 1 of 9 — now paste part 2 =====

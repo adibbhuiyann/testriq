@@ -126,6 +126,19 @@ From version 1.0.3.6 the app sends anonymous usage counts (the app opened, tests
 2. Open your Worker address with `/stats` at the end (for example `https://testriq.adibbhuiyan019.workers.dev/stats`), type the password and tap **Show stats**. The page remembers your phone or computer for 30 days; **Sign out** forgets it.
 3. Check it: the Worker address shows `"stats": true`. Numbers appear once people use version 1.0.3.6 or later. Days run on GMT.
 
+The **Downloads** part of the page counts the Windows and Android files on GitHub by itself. Google Play needs one more step.
+
+### Google Play downloads on the stats page (optional, 15 minutes)
+
+Google saves an installs report for your developer account and posts it 3 to 7 days late. The Worker reads it with a key that can only read reports.
+
+1. [Google Cloud console](https://console.cloud.google.com) → choose your Testriq project (or make one) → **IAM & Admin → Service Accounts → Create service account**. Name it `testriq-stats`, give it no roles, tap **Done** and copy its email address.
+2. Open that service account → **Keys → Add key → Create new key → JSON**. A file downloads. Treat it like a password: never put it in this repository or send it to anyone.
+3. Play Console → **Users and permissions → Invite new users**. Paste the service account's email address. Under **Account permissions** tick only **View app information and download bulk reports (read-only)**, then invite.
+4. Play Console → **Download reports → Statistics** → copy the **Cloud Storage URI** (it starts with `gs://pubsite_prod`).
+5. Cloudflare → the `testriq` Worker → **Settings → Variables and Secrets → Add**: a **Secret** named `PLAY_KEY` = everything inside the JSON file, from `{` to `}`, and a **Text** variable named `PLAY_BUCKET` = the address from step 4 → **Deploy**.
+6. Open `/stats`. If it says Google has not given access yet, try again the next day: a new permission can take a while.
+
 ## Windows app (automatic)
 
 GitHub builds the Windows installer by itself whenever the app changes, and keeps it at
