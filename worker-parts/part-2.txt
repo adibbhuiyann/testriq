@@ -1,4 +1,56 @@
 // ===== Testriq worker · PART 2 of 9 — paste this right after part 1 =====
+/** The question copied into the answer is not the learner's writing: takes out every run of seven or more copied words. */
+function withoutCopied(answer, question) {
+  const w = String(answer || '').split(/(\s+)/), key = (x) => x.toLowerCase().replace(/[^a-z0-9']/g, '');
+  const at = w.map((x, i) => i).filter((i) => key(w[i])), q = ' ' + String(question || '').split(/\s+/).map(key).filter(Boolean).join(' ') + ' ';
+  const drop = new Set();
+  for (let i = 0; i + 7 <= at.length; i++) if (q.includes(' ' + at.slice(i, i + 7).map((j) => key(w[j])).join(' ') + ' ')) for (let j = i; j < i + 7; j++) drop.add(at[j]);
+  return { copied: drop.size, own: at.length - drop.size };
+}
+
+const WRITING_LADDER = {
+  ta: `TASK ACHIEVEMENT (key "ta")
+9: every requirement fully met; the key features are chosen skilfully and shown with accurate detail.
+8: all requirements covered; key features clearly presented and illustrated; an occasional lapse in content.
+7: requirements covered; a clear overview; data grouped sensibly; main trends, differences or stages stand out but could be illustrated more fully.
+6: the task is addressed; an overview is attempted; key features are picked out and backed with figures, with some detail irrelevant, missing or inaccurate.
+5: figures or stages are reported one by one with no clear overview; key features only partly covered; data may be missing.
+4: few key features chosen; the data may be misread, or most of what matters is left out.`,
+  tr: `TASK RESPONSE (key "tr")
+9: the question is explored in depth; a clear, fully developed position answers every part; ideas are fully extended and well supported.
+8: every part answered well; a clear, developed position; ideas relevant, extended and supported, with a rare omission.
+7: the main parts answered; a clear position throughout; main ideas extended and supported, though some generalise too much or lose focus.
+6: the main parts addressed, some more fully than others; a relevant position, but the conclusion may be unclear or repetitive; ideas relevant, some not developed enough.
+5: the main parts only partly addressed; a position is there but not always clear; few main ideas, not sufficiently developed, some detail off the point.
+4: a minimal answer or one that misses the point; ideas hard to find, repeated or unsupported.`,
+  cc: `COHERENCE AND COHESION (key "cc")
+9: the reader never notices the linking; paragraphs managed skilfully.
+8: information in a logical order; all aspects of cohesion managed well; paragraphs used well.
+7: logical, with clear progression; a range of linking used flexibly, with some over- or under-use; each paragraph has a clear central topic.
+6: arranged so that the reader can follow; linking works but can be mechanical or faulty; reference words not always clear; paragraphs not always logical.
+5: some organisation, no clear overall progression; linking words missing, wrong or overused; ideas repeated because of weak reference; paragraphs may be missing.
+4: information not in a clear order; only basic linking, often wrong or repeated.`,
+  lr: `LEXICAL RESOURCE (key "lr")
+9: full flexibility and precision; very natural control; only rare slips.
+8: a wide range used fluently for precise meanings; uncommon words used skilfully with an occasional wrong choice; spelling errors rare.
+7: enough range for some flexibility and precision; some less common words and collocations; a few errors in word choice, form or spelling.
+6: an adequate range for the task; tries less common words, not always correctly; some spelling or word-form errors that do not get in the way.
+5: a limited range that just does the job; the same simple words repeated; noticeable errors in spelling or word form that can slow the reader.
+4: basic words used again and again; many errors that strain the reader.`,
+  gr: `GRAMMATICAL RANGE AND ACCURACY (key "gr")
+9: a wide range used with full control; only rare slips.
+8: a wide range of structures; most sentences free of errors; punctuation well managed.
+7: a variety of complex structures; error-free sentences are frequent; good control, with a few errors that remain.
+6: a mix of simple and complex sentences; the complex ones are less accurate; some errors, which rarely reduce understanding.
+5: a limited range; complex sentences are tried but usually faulty; errors are frequent and can cause some difficulty.
+4: a very limited range; few subordinate clauses; most sentences contain errors.`,
+};
+const REPORT_ANCHORS = `REFERENCE PASSAGES (written for calibration, topic: visitors to two museums)
+Band 5: "The chart shows visitors of two museums. In 2000 City Museum has 20,000 visitors. In 2005 it has 31,000 and in 2010 it has 45,000. The Science Museum was 30,000 in 2000 and 28,000 in 2010." (figures one by one, no overview)
+Band 6: "Overall, the City Museum became more popular but the Science Museum lost some visitors. In 2000, the City Museum had 20,000 visitors and the number increased to 45,000 in 2010. On the other hand, the Science Museum decreased from 30,000 to 28,000." (an overview and correct figures, each line told on its own)
+Band 7: "Overall, the two museums moved in opposite directions, and the City Museum ended the period well ahead. It attracted 20,000 people in 2000, a third fewer than its rival, but had overtaken it by 2005 and reached 45,000 five years later." (a clear overview, figures chosen and compared)
+Band 8: "Overall, the City Museum more than doubled its audience and replaced the Science Museum as the more popular of the two, whose numbers barely changed. Having started 10,000 behind, it drew level around 2003, after which the gap widened every year." (the main features chosen skilfully, comparison runs through every sentence)
+A clean, accurate report that goes through the lines one after another with few comparisons between them is 6 or 7 for "ta" and "cc", not 8.`;
 const WRITING_ANCHORS = `REFERENCE PASSAGES (written for calibration, topic: roads or public transport)
 Band 5 language: "Many people use car because it is comfortable and they are not like to wait the bus. But cars makes pollution and this is big problem for the people. So government should to make more buses and people will use it."
 Band 6 language: "Building new roads can solve traffic for a short time, but it also encourages more people to drive. For example, in my city a new bridge was opened and after one year it was crowded again. Therefore, I think the money should be spend on trains, which carry more passengers."
@@ -91,30 +143,27 @@ const isLite = (id) => /lite/.test(id);
 const isGemma = (id) => /^gemma-4-\d+b.*-it$/.test(id);
 const versionOf = (id) => parseFloat((id.match(/(?:gemini|gemma)-(\d+(?:\.\d+)?)/) || [])[1] || 99); // "...-latest" is the newest one
 
-/** The models to try, best first. */
+/** Every Flash model this key can use, the newest first. Each one has a free allowance of its own, so none is left out. */
+const newestFirst = (have) => have.filter(usable).sort((a, b) => versionOf(b) - versionOf(a) || /preview/.test(a) - /preview/.test(b));
+
+/** The models to try for a single answer, best first (for quick answers the Lite models first). */
 async function modelOrder(env, fast) {
   const preferred = fast ? env.FAST_MODEL : env.MODEL;
-  const builtIn = fast ? FAST_MODELS : SCORING_MODELS;
   const have = await availableModels(env);
-  if (!have) return [...new Set([preferred, ...builtIn].filter(Boolean))];
-  const version = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
-  const lite = (id) => (/lite/.test(id) ? 1 : 0);
-  const preview = (id) => (/preview/.test(id) ? 1 : 0);
-  const others = have
-    .filter((id) => usable(id) && !builtIn.includes(id))
-    .sort((a, b) => (fast ? lite(b) - lite(a) : lite(a) - lite(b)) || version(b) - version(a) || preview(a) - preview(b));
-  const list = [...new Set([preferred, ...builtIn.filter((id) => have.includes(id)), ...others].filter(Boolean))];
-  return list.length ? list.slice(0, 7) : [...builtIn];
+  const all = have ? newestFirst(have) : [];
+  if (!all.length) return [...new Set([preferred, ...(fast ? FAST_MODELS : SCORING_MODELS)].filter(Boolean))];
+  const quick = (m) => (FAST_MODELS.indexOf(m) + 1 || 99);
+  const lite = all.filter(isLite), flash = all.filter((m) => !isLite(m));
+  if (fast) lite.sort((a, b) => quick(a) - quick(b));
+  return [...new Set([preferred, ...(fast ? [...lite, ...flash] : [...flash, ...lite])].filter(Boolean))];
 }
 
 /** Two lists of models for two independent readings of one answer: the stronger Flash models first, and the Lite models first. */
 async function readers(env, audio) {
   const have = await availableModels(env);
-  const all = have
-    ? [...new Set([...[env.MODEL, ...SCORING_MODELS].filter((m) => m && have.includes(m)), ...have.filter(usable).sort((a, b) => versionOf(b) - versionOf(a) || /preview/.test(a) - /preview/.test(b))])]
-    : [...new Set([env.MODEL, ...SCORING_MODELS, ...FAST_MODELS].filter(Boolean))];
+  const all = [...new Set([env.MODEL, ...(have ? newestFirst(have) : [...SCORING_MODELS, ...FAST_MODELS])].filter(Boolean))];
   const lite = all.filter(isLite);
-  const flash = all.filter((m) => !isLite(m)).slice(0, 5);
+  const flash = all.filter((m) => !isLite(m));
   const gemma = audio || !have ? [] : have.filter(isGemma).slice(0, 2);
   return [
     [...flash, ...lite, ...gemma],
@@ -166,134 +215,7 @@ async function rest(env, model, error) {
   return day ? 'day' : 'minute';
 }
 
-/* A model that ran out of time goes to the back of the queue for ten minutes, so the next learner doesn't wait for it too. */
+/* A model that ran out of time goes to the back of the queue for ten minutes, and an overloaded one for two, so the next learner
+   doesn't wait for it too. */
 const slowUntil = new Map();
-
-/** Calls Gemini, trying several models until one answers. Returns { data, model }.
-    With anyAnswer, any reply from Google counts (used by the connection check). */
-async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, perModel = fast ? 9000 : 35000, anyAnswer = false, order: given = null, taken = null, seed = 0, good = null, within = 0, stop = null } = {}) {
-  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503, code: 'NO_KEY' });
-  const order = given || (await modelOrder(env, fast));
-  await readResting(env);
-  const isSlow = (m) => (slowUntil.get(m) || 0) > Date.now();
-  const awake = order.filter((m) => (resting.get(m) || 0) <= Date.now());
-  // when every model is resting the first two are asked anyway: Google may have refilled the allowance
-  const queue = awake.length ? awake : order.slice(0, 2);
-  const models = [...queue.filter((m) => !isSlow(m)), ...queue.filter(isSlow)];
-  // Marking may take up to 80 s in total, but no single model may use more than 35 s,
-  // so a slow or busy model always leaves time for the next one.
-  const total = within || (fast ? timeout : Math.max(timeout, 80000));
-  const failures = [];
-  const started = Date.now();
-  const giveUp = () => {
-    const kinds = failures.map((f) => f.kind);
-    const last = failures.at(-1)?.text || 'no model answered';
-    if (kinds.length && kinds.every((k) => k === 'quota' || k === 'missing') && kinds.includes('quota'))
-      return Object.assign(new Error("Gemini's free allowance for this key is used up for today. It refills at midnight Pacific time (2 PM in Bangladesh)."), { status: 503, code: 'QUOTA', detail: last });
-    if (kinds.length && kinds.every((k) => k === 'missing'))
-      return Object.assign(new Error('None of the Gemini models answered as available (' + last.slice(0, 100) + ').'), { status: 503, code: 'NO_MODEL', detail: last });
-    if (kinds.length && kinds.every((k) => k === 'slow'))
-      return Object.assign(new Error('Gemini took too long to answer. Try again in a minute.'), { status: 504, code: 'SLOW', detail: last });
-    return Object.assign(new Error(last), { status: 502, code: 'MODEL_ERROR' });
-  };
-  for (let at = 0; at < models.length; at++) {
-    const model = models[at];
-    if (taken) {
-      if (taken.has(model)) continue; // the other reader has this one
-      taken.add(model);
-    }
-    // Little thinking keeps answers fast. If a model doesn't accept the setting it is asked again with the
-    // next one, and an answer cut off by the token limit is asked again with more room.
-    const thinking = thinkingFor(model, fast);
-    const stepKey = model + (fast ? ':f' : ':m');
-    let step = Math.min(thinkingStep.get(stepKey) || 0, thinking.length - 1);
-    let withSeed = seed > 0;
-    let room = maxTokens;
-    let waited = false;
-    for (let tries = 0; tries < 5; tries++) {
-      const left = total - (Date.now() - started);
-      if (left < 2500) throw giveUp();
-      if (stop && stop.aborted) throw giveUp(); // the answer is no longer needed
-      const ctrl = new AbortController();
-      const halt = () => ctrl.abort();
-      if (stop) stop.addEventListener('abort', halt);
-      const allowed = Math.min(left, perModel);
-      const timer = setTimeout(() => ctrl.abort(), allowed);
-      try {
-        const generationConfig = { responseMimeType: 'application/json', maxOutputTokens: room };
-        // Google asks to leave the temperature of the newer models alone
-        if (versionOf(model) < 3 || isGemma(model)) generationConfig.temperature = temperature;
-        if (withSeed) generationConfig.seed = seed;
-        if (thinking[step]) generationConfig.thinkingConfig = thinking[step];
-        const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
-        });
-        const body = await r.json().catch((e) => {
-          if (ctrl.signal.aborted) throw e; // out of time half-way through the answer
-          return {};
-        });
-        if (!r.ok) {
-          const msg = String(body?.error?.message || '');
-          const bad = keyProblem(r.status, body?.error);
-          if (bad) throw bad; // the key itself is refused, so no other model will work either
-          if (r.status === 400 && /think/i.test(msg) && step < thinking.length - 1) {
-            thinkingStep.set(stepKey, ++step);
-            if (!thinking[step]) room = Math.max(room, maxTokens + 6000);
-            continue;
-          }
-          if (r.status === 400 && withSeed && /seed/i.test(msg)) {
-            withSeed = false;
-            continue;
-          }
-          if (r.status === 429 && (await rest(env, model, body?.error)) === 'minute' && !waited) {
-            // only this minute's allowance is used up: when no other model is left, a short wait is better than giving up
-            const pause = (resting.get(model) || 0) - Date.now();
-            const last = !models.slice(at + 1).some((m) => !(taken && taken.has(m)));
-            if (last && !fast && pause < 20000 && total - (Date.now() - started) - pause > 15000) {
-              waited = true;
-              await wait(Math.max(0, pause));
-              continue;
-            }
-          }
-          if (r.status >= 500 && !waited && !fast && total - (Date.now() - started) > 30000) {
-            waited = true; // a hiccup at Google: the same model usually answers a moment later
-            await wait(900);
-            continue;
-          }
-          const kind = r.status === 429 ? 'quota' : r.status === 404 ? 'missing' : 'error';
-          failures.push({ kind, text: `${model}: ${r.status} ${msg}`.slice(0, 300) });
-          break; // try the next model
-        }
-        if (anyAnswer) return { data: { ok: true }, model };
-        const cand = body.candidates?.[0] || {};
-        const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
-        const data = parseJSON(text);
-        if (data && (!good || good(data))) return { data, model };
-        if (cand.finishReason === 'MAX_TOKENS' && room < 16000) {
-          room = Math.min(16000, room * 2 + 2000);
-          continue;
-        }
-        failures.push({ kind: 'error', text: `${model}: unreadable answer (${cand.finishReason || body.promptFeedback?.blockReason || 'no text'})` });
-        break;
-      } catch (e) {
-        // Only our own refusals (text codes such as KEY_INVALID) stop here. A request that ran out of time is a
-        // DOMException whose code is the number 20: it must move on to the next model.
-        if (typeof e.code === 'string') throw e;
-        if (stop && stop.aborted) throw giveUp();
-        const slow = ctrl.signal.aborted;
-        if (slow && allowed >= perModel) slowUntil.set(model, Date.now() + 10 * 60 * 1000);
-        failures.push({ kind: slow ? 'slow' : 'error', text: `${model}: ${slow ? 'timed out' : e.message}` });
-        break;
-      } finally {
-        clearTimeout(timer);
-        if (stop) stop.removeEventListener('abort', halt);
-      }
-    }
-  }
-  throw giveUp();
-}
-
 // ===== end of PART 2 of 9 — now paste part 3 =====
