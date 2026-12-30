@@ -1,4 +1,132 @@
 // ===== Testriq worker · PART 8 of 9 — paste this right after part 7 =====
+async function playDownloads(env, saved) {
+  const bucket = (String(env.PLAY_BUCKET || '').match(/pubsite_prod[\w-]*/) || [])[0];
+  if (!bucket) throw sayable('PLAY_BUCKET should look like gs://pubsite_prod_… Copy it again from Play Console.');
+  const token = await playToken(env);
+  const get = async (path) => {
+    const r = await fetch('https://storage.googleapis.com/storage/v1/b/' + bucket + '/o' + path, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(6000) });
+    if (r.status === 401 || r.status === 403) throw sayable('Google has not given this key access to the reports yet. A new permission can take a day.');
+    if (r.status === 404) throw sayable('Google does not know this report address. Copy PLAY_BUCKET again from Play Console.');
+    if (!r.ok) throw sayable('Google is busy. Try again in a few minutes.');
+    return r;
+  };
+  const list = await (await get('?maxResults=1000&fields=items(name)&prefix=' + encodeURIComponent('stats/installs/installs_' + PLAY_APP + '_'))).json();
+  const files = arr(list.items, 1000).map((i) => String(i.name)).filter((n) => /_\d{6}_app_version\.csv$/.test(n)).sort();
+  if (!files.length) throw sayable('Connected. Google has not posted a report for Testriq yet.');
+  // a month that ended a while ago does not change any more, so it is read once and remembered
+  const months = {};
+  let rows = [];
+  await Promise.all(files.map(async (n, i) => {
+    const m = n.match(/_(\d{6})_app_version/)[1];
+    const known = saved && saved.months ? saved.months[m] : undefined;
+    if (known !== undefined && i < files.length - 2) return void (months[m] = known);
+    const all = playRows(await (await get('/' + encodeURIComponent(n) + '?alt=media')).arrayBuffer());
+    months[m] = all.reduce((a, r) => (r.code >= PLAY_FROM ? a + r.n : a), 0);
+    rows = rows.concat(all);
+  }));
+  if (!rows.length) throw sayable('Connected. The report from Google is still empty.');
+  const upTo = rows.reduce((a, r) => (r.day > a ? r.day : a), '');
+  const now = rows.filter((r) => r.day === upTo && r.code >= PLAY_FROM);
+  return { months, total: Object.values(months).reduce((a, n) => a + n, 0), active: now.some((r) => r.active == null) ? null : now.reduce((a, r) => a + r.active, 0), upTo };
+}
+async function githubDownloads(saved) {
+  const r = await fetch(RELEASES, { headers: { 'User-Agent': 'testriq-stats', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  return countFiles(await r.json(), (saved && saved.files) || {});
+}
+// Adds up the installer files from the first counted version on. `old` is what was counted before, by file id.
+// The page's script runs this too (when GitHub does not answer the server), so it stays plain and on its own.
+// (Cloudflare's build wraps functions in __name(), so the page's script has its own.)
+function countFiles(list, old) {
+  const from = { exe: [1, 0, 3, 6], apk: [1, 0, 3, 7] };
+  const files = { ...old };
+  const total = { exe: 0, apk: 0 };
+  (Array.isArray(list) ? list : []).forEach((x) => {
+    // the Windows release keeps one tag, "windows", and names its version in the text
+    const v = ((/^v\d/.test(x.tag_name || '') ? x.tag_name : String(x.body)).match(/\d+(\.\d+)+/) || ['0'])[0].split('.').map(Number);
+    if (x.draft) return;
+    (x.assets || []).forEach((f) => {
+      const kind = String(f.name).split('.').pop();
+      if (!from[kind]) return;
+      const i = from[kind].findIndex((n, k) => (v[k] || 0) !== n);
+      if (i >= 0 && (v[i] || 0) < from[kind][i]) return;
+      files[f.id] = [kind, Math.max(Number(f.download_count) || 0, files[f.id] ? files[f.id][1] : 0)];
+    });
+  });
+  Object.values(files).forEach(([kind, n]) => (total[kind] += n));
+  return { files, exe: total.exe, apk: total.apk };
+}
+// The saved numbers while they are fresh, otherwise new ones; the saved ones again if the service does not answer.
+async function keptCount(DB, k, minutes, load) {
+  const row = await DB.prepare('SELECT v, at FROM downloads WHERE k = ?').bind(k).first().catch(() => null);
+  let saved = null;
+  try {
+    saved = row ? JSON.parse(row.v) : null;
+  } catch {}
+  if (saved && Date.now() - row.at < minutes * 60000) return { data: saved };
+  try {
+    const data = await load(saved);
+    await DB.prepare('INSERT OR REPLACE INTO downloads (k, v, at) VALUES (?, ?, ?)').bind(k, JSON.stringify(data), Date.now()).run().catch(() => {});
+    return { data };
+  } catch (e) {
+    return { data: saved, problem: e.sayable ? e.message : 'No answer just now. Open this page again in a few minutes.' };
+  }
+}
+const playOn = (env) => !!(env.PLAY_KEY && env.PLAY_BUCKET);
+const readDownloads = (env, DB, fresh = false) => Promise.all([playOn(env) ? keptCount(DB, 'play', fresh ? 0 : 180, (saved) => playDownloads(env, saved)) : {}, keptCount(DB, 'github', fresh ? 0 : 30, githubDownloads)]);
+async function downloadsCard(env, DB) {
+  const on = playOn(env);
+  const [play, git] = await readDownloads(env, DB);
+  const p = play.data;
+  const g = git.data;
+  const row = (name, sub, cell) => `<tr><td>${name}${sub ? `<br><span class="muted small">${sub}</span>` : ''}</td>${cell}</tr>`;
+  const num = (v, id = '') => `<td class="n"${id ? ` id="${id}"` : ''}>${v == null ? '<span class="muted">…</span>' : fmt(v)}</td>`;
+  const playSub = p
+    ? `Version 1.0.3.7 and newer. Up to ${esc(dateLabel(p.upTo))}, because Google posts it 3 to 7 days late.${p.active == null ? '' : ` ${fmt(p.active)} ${p.active === 1 ? 'phone has' : 'phones have'} it now.`}${play.problem ? ' ' + esc(play.problem) : ''}`
+    : on
+      ? esc(play.problem)
+      : 'Not connected yet. Add PLAY_KEY and PLAY_BUCKET in Cloudflare (SETUP.md has the steps).';
+  const known = (p ? p.total : 0) + (g ? g.exe + g.apk : 0);
+  return {
+    live: !g,
+    html: `<section class="card" aria-labelledby="dl-h"><h2 id="dl-h">Downloads</h2><p class="muted small">From Android 1.0.3.7 and Windows 1.0.3.6 onwards, every newer version added up.</p>
+<table id="dl"${g ? '' : ` data-play="${p ? p.total : 0}"`}><thead><tr><th>From</th><th class="n">Downloads</th></tr></thead><tbody>
+${row('Google Play', playSub, p ? num(p.total) : '<td class="n"><span class="muted">Not yet</span></td>')}
+${row('Windows app', 'Version 1.0.3.6 and newer, from GitHub', num(g && g.exe, 'dl-exe'))}
+${row('Android file', 'Version 1.0.3.7 and newer, from GitHub', num(g && g.apk, 'dl-apk'))}
+<tr><th scope="row">${p ? 'Total' : 'Total without Google Play'}</th>${num(g ? known : null, 'dl-all').replace('<td', '<td style="font-weight:650"')}</tr></tbody></table>
+<p class="muted small" style="margin-top:8px">GitHub counts every time a file is fetched, so your own downloads, repeats and robots are in these numbers.</p></section>`,
+  };
+}
+
+/* ---------------------------------------------------------------- the owner's stats page (/stats) */
+const STATS_COOKIE = 'tq_stats';
+async function hmacHex(key, msg) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg)));
+}
+const statsPass = async (env, exp) => exp + '.' + (await hmacHex(env.STATS_KEY, 'testriq-stats:' + exp));
+async function statsSignedIn(req, env) {
+  const c = (req.headers.get('Cookie') || '').split(/;\s*/).find((x) => x.startsWith(STATS_COOKIE + '='));
+  if (!c) return false;
+  const v = c.slice(STATS_COOKIE.length + 1);
+  const exp = Number(v.split('.')[0]);
+  return Number.isFinite(exp) && exp > Date.now() && sameText(v, await statsPass(env, exp));
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+const COUNTRY = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+const countryName = (cc) => {
+  if (cc === 'unknown') return 'Not known';
+  try {
+    return (COUNTRY && COUNTRY.of(cc)) || cc;
+  } catch {
+    return cc;
+  }
+};
+const PLATFORM_NAME = { android: 'Android app', windows: 'Windows app', web: 'Web app' };
+const dateLabel = (d, long) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(long ? { weekday: 'short' } : {}), timeZone: 'UTC' });
+
 function statsShell(body, nonce = '') {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Testriq stats</title>
@@ -86,75 +214,5 @@ function dailyChart(days, byDay) {
 <div class="yaxis" aria-hidden="true">${ticks.map((v) => `<span style="bottom:${pct(v)}">${fmt(v)}</span>`).join('')}</div>
 <div class="plot">${ticks.slice(1).map((v) => `<span class="gl" style="bottom:${pct(v)}"></span>`).join('')}<div class="bars${days.length > 40 ? ' dense' : ''}">${cols}</div></div>
 <div class="xaxis" aria-hidden="true">${x}</div></div>`;
-}
-function shareList(rows, name, counts = false) {
-  const total = rows.reduce((a, r) => a + r.n, 0);
-  if (!total) return '<p class="muted small">Nothing counted yet.</p>';
-  return `<ul class="shares">${rows.map((r) => {
-    const pct = Math.round((r.n / total) * 100);
-    return `<li><span>${esc(name(r.detail))}</span><span class="v">${counts ? fmt(r.n) : (pct < 1 ? '&lt;1' : pct) + '%'}</span><span class="track" aria-hidden="true"><span class="fill" style="width:${Math.max(1, (r.n / total) * 100).toFixed(1)}%"></span></span></li>`;
-  }).join('')}</ul>`;
-}
-async function statsDashboard(env, url) {
-  const DB = await database(env);
-  const range = [7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30;
-  const now = today();
-  const since = dayShift(now, -(range - 1));
-  const monthStart = now.slice(0, 8) + '01';
-  const from = [since, monthStart, weekStart(now)].sort()[0];
-  const rows = (await DB.prepare('SELECT day, name, detail, n FROM stats WHERE day >= ?').bind(from).all()).results || [];
-  const sum = (f) => rows.reduce((a, r) => (f(r) ? a + r.n : a), 0);
-  const inRange = (r) => r.day >= since;
-  const days = Array.from({ length: range }, (_, i) => dayShift(since, i));
-  const byDay = Object.fromEntries(days.map((d) => [d, { users: 0, fresh: 0, opens: 0 }]));
-  for (const r of rows) {
-    if (!byDay[r.day]) continue;
-    if (r.name === 'day') byDay[r.day].users += r.n;
-    if (r.name === 'new') byDay[r.day].fresh += r.n;
-    if (r.name === 'open') byDay[r.day].opens += r.n;
-  }
-  const group = (name) => {
-    const m = new Map();
-    rows.filter((r) => inRange(r) && r.name === name).forEach((r) => m.set(r.detail, (m.get(r.detail) || 0) + r.n));
-    return [...m].map(([detail, n]) => ({ detail, n })).sort((a, b) => b.n - a.n);
-  };
-  const tests = new Map();
-  rows.filter((r) => inRange(r) && (r.name === 'start' || r.name === 'finish')).forEach((r) => {
-    const t = tests.get(r.detail) || { start: 0, finish: 0 };
-    t[r.name] += r.n;
-    tests.set(r.detail, t);
-  });
-  const testRows = [...tests].sort((a, b) => b[1].start - a[1].start || a[0].localeCompare(b[0]));
-  const countries = group('country');
-  const topCountries = countries.slice(0, 8);
-  const rest = countries.slice(8).reduce((a, r) => a + r.n, 0);
-  if (rest) topCountries.push({ detail: 'other', n: rest });
-  const tile = (label, v, note, lead) => `<div class="tile${lead ? ' lead' : ''}"><span class="muted small">${label}</span><b>${fmt(v)}</b>${note ? `<span class="muted small">${note}</span>` : ''}</div>`;
-  const any = rows.length > 0;
-  const told = (await DB.prepare('SELECT day, about, why, said, note, version FROM reports ORDER BY id DESC LIMIT 30').all().catch(() => ({}))).results || [];
-  const nonce = randomHex(12);
-  const downloads = await downloadsCard(env, DB);
-  const splitFrom = ((await DB.prepare("SELECT MIN(day) AS d FROM stats WHERE name = 'newon'").first().catch(() => null)) || {}).d;
-  const body = `<header><h1>Testriq stats</h1><a class="small" href="/stats?logout=1">Sign out</a></header>
-<nav class="range" aria-label="Time range">${[7, 30, 90].map((d) => `<a href="/stats?days=${d}"${d === range ? ' aria-current="page"' : ''}>Last ${d} days</a>`).join('')}</nav>
-<section class="tiles" aria-label="Totals">${tile('Users today', byDay[now].users, 'so far, GMT', true)}${tile('This week', sum((r) => r.day >= weekStart(now) && r.name === 'week'), 'since Monday')}${tile('This month', sum((r) => r.day >= monthStart && r.name === 'month'), 'since the 1st')}${tile('New devices', sum((r) => inRange(r) && r.name === 'new'), `last ${range} days`)}${tile('App opens', sum((r) => inRange(r) && r.name === 'open'), `last ${range} days`)}</section>
-${any ? '' : `<div class="card empty"><h2>No usage counted yet</h2><p class="muted">Counts start when people open Testriq 1.0.3.6 or later.</p></div>`}
-${downloads.html}
-<section class="card" aria-labelledby="daily-h"><h2 id="daily-h">Daily users</h2><p class="muted small">Each bar is one day. Tap a bar for that day's numbers.</p>
-<p class="readout" id="readout" aria-live="polite"><span class="muted">Today so far: </span><b>${fmt(byDay[now].users)} users</b></p>
-${dailyChart(days, byDay)}
-<details><summary>See the numbers</summary><table><thead><tr><th>Day</th><th class="n">Users</th><th class="n">New</th><th class="n">App opens</th></tr></thead><tbody>${days.slice().reverse().map((d) => `<tr><td>${esc(dateLabel(d, true))}</td><td class="n">${fmt(byDay[d].users)}</td><td class="n">${fmt(byDay[d].fresh)}</td><td class="n">${fmt(byDay[d].opens)}</td></tr>`).join('')}</tbody></table></details></section>
-<section class="card" aria-labelledby="tests-h"><h2 id="tests-h">Tests</h2><p class="muted small">Started and finished in the last ${range} days.</p>
-${testRows.length ? `<table><thead><tr><th>Exam and skill</th><th class="n">Started</th><th class="n">Finished</th></tr></thead><tbody>${testRows.map(([k, t]) => `<tr><td>${esc(k.replace('-', ' '))}</td><td class="n">${fmt(t.start)}</td><td class="n">${fmt(t.finish)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">No tests counted yet.</p>'}</section>
-<div class="grid">
-<section class="card" aria-labelledby="cc-h"><h2 id="cc-h">Countries</h2><p class="muted small">Share of daily users.</p>${shareList(topCountries, (d) => (d === 'other' ? 'Other countries' : countryName(d)))}</section>
-<section class="card" aria-labelledby="pf-h"><h2 id="pf-h">Apps</h2><p class="muted small">Share of daily users.</p>${shareList(group('platform'), (d) => PLATFORM_NAME[d] || d)}
-<h2 id="new-h" style="margin-top:18px">New devices by app</h2><p class="muted small">First opens${splitFrom && splitFrom > since ? `, counted since ${esc(dateLabel(splitFrom))}` : ` in the last ${range} days`}.</p>${shareList(group('newon'), (d) => PLATFORM_NAME[d] || d, true)}
-<h2 id="ver-h" style="margin-top:18px">App versions</h2><p class="muted small">Share of daily users.</p>${shareList(group('version'), (d) => (d === 'unknown' ? 'Not known' : 'Version ' + d))}</section>
-</div>
-<section class="card" aria-labelledby="rep-h"><h2 id="rep-h">Reported AI answers</h2><p class="muted small">What learners reported from inside the app, newest first.</p>
-${told.length ? `<table><thead><tr><th>Day</th><th>About</th><th>What the AI said</th></tr></thead><tbody>${told.map((r) => `<tr><td>${esc(dateLabel(r.day, true))}</td><td>${esc(REPORT_ABOUT[r.about] || 'Other')}<br><span class="muted small">${esc(REPORT_WHY[r.why] || 'Something else')}, version ${esc(r.version || '')}</span></td><td>${esc(r.said || '')}${r.note ? `<br><b>Note:</b> ${esc(r.note)}` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing reported.</p>'}</section>
-<p class="muted small" style="margin-top:16px">Days run on GMT. Testriq counts totals only: no names, accounts, answers or device ids. People who turned off "Share usage counts" in Settings, or who were offline, are not counted.</p>`;
-  return { html: statsShell(body, nonce), nonce, live: downloads.live };
 }
 // ===== end of PART 8 of 9 — now paste part 9 =====

@@ -1,4 +1,136 @@
 // ===== Testriq worker · PART 3 of 9 — paste this right after part 2 =====
+/** Calls Gemini, trying several models until one answers. Returns { data, model }.
+    With anyAnswer, any reply from Google counts (used by the connection check). */
+async function gemini(env, parts, { fast = false, temperature = 0.3, maxTokens = 4096, timeout = 55000, perModel = 0, anyAnswer = false, order: given = null, taken = null, seed = 0, good = null, within = 0, stop = null } = {}) {
+  if (!env.GEMINI_KEY) throw Object.assign(new Error('GEMINI_KEY is not set on the Worker'), { status: 503, code: 'NO_KEY' });
+  const order = given || (await modelOrder(env, fast));
+  await readResting(env);
+  const isSlow = (m) => (slowUntil.get(m) || 0) > Date.now();
+  const awake = order.filter((m) => (resting.get(m) || 0) <= Date.now());
+  // when every model is resting the first two are asked anyway: Google may have refilled the allowance
+  const queue = awake.length ? awake : order.slice(0, 2);
+  const models = [...queue.filter((m) => !isSlow(m)), ...queue.filter(isSlow)];
+  // Marking may take up to 80 s in total, but no single model may use more than 32 s,
+  // so a slow or busy model always leaves time for the next one.
+  const total = within || (fast ? timeout : Math.max(timeout, 80000));
+  const failures = [];
+  const started = Date.now();
+  const giveUp = () => {
+    const kinds = failures.map((f) => f.kind);
+    const last = failures.at(-1)?.text || 'no model answered';
+    if (kinds.length && kinds.every((k) => k === 'quota' || k === 'missing') && kinds.includes('quota'))
+      return Object.assign(new Error("Gemini's free allowance for this key is used up for today. It refills at midnight Pacific time (2 PM in Bangladesh)."), { status: 503, code: 'QUOTA', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'missing'))
+      return Object.assign(new Error('None of the Gemini models answered as available (' + last.slice(0, 100) + ').'), { status: 503, code: 'NO_MODEL', detail: last });
+    if (kinds.length && kinds.every((k) => k === 'slow'))
+      return Object.assign(new Error('Gemini took too long to answer. Try again in a minute.'), { status: 504, code: 'SLOW', detail: last });
+    if (kinds.some((k) => k === 'busy') && kinds.every((k) => k !== 'error'))
+      return Object.assign(new Error("Google's AI is very busy at the moment."), { status: 503, code: 'BUSY', detail: last });
+    return Object.assign(new Error(last), { status: 502, code: 'MODEL_ERROR' });
+  };
+  for (let at = 0; at < models.length; at++) {
+    const model = models[at];
+    if (taken) {
+      if (taken.has(model)) continue; // the other reader has this one
+      taken.add(model);
+    }
+    // Little thinking keeps answers fast. If a model doesn't accept the setting it is asked again with the
+    // next one, and an answer cut off by the token limit is asked again with more room.
+    const thinking = thinkingFor(model, fast);
+    const stepKey = model + (fast ? ':f' : ':m');
+    let step = Math.min(thinkingStep.get(stepKey) || 0, thinking.length - 1);
+    let withSeed = seed > 0;
+    let room = maxTokens;
+    let waited = false;
+    for (let tries = 0; tries < 5; tries++) {
+      const left = total - (Date.now() - started);
+      if (left < 2500) throw giveUp();
+      if (stop && stop.aborted) throw giveUp(); // the answer is no longer needed
+      const ctrl = new AbortController();
+      const halt = () => ctrl.abort();
+      if (stop) stop.addEventListener('abort', halt);
+      // a Lite model that hasn't answered after 24 s won't be worth the wait; the bigger ones may take a little longer
+      const most = perModel || (fast ? 9000 : isLite(model) ? 24000 : 32000);
+      const allowed = Math.min(left, most);
+      const timer = setTimeout(() => ctrl.abort(), allowed);
+      try {
+        const generationConfig = { responseMimeType: 'application/json', maxOutputTokens: room };
+        // Google asks to leave the temperature of the newer models alone
+        if (versionOf(model) < 3 || isGemma(model)) generationConfig.temperature = temperature;
+        if (withSeed) generationConfig.seed = seed;
+        if (thinking[step]) generationConfig.thinkingConfig = thinking[step];
+        const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+        });
+        const body = await r.json().catch((e) => {
+          if (ctrl.signal.aborted) throw e; // out of time half-way through the answer
+          return {};
+        });
+        if (!r.ok) {
+          const msg = String(body?.error?.message || '');
+          const bad = keyProblem(r.status, body?.error);
+          if (bad) throw bad; // the key itself is refused, so no other model will work either
+          if (r.status === 400 && /think/i.test(msg) && step < thinking.length - 1) {
+            thinkingStep.set(stepKey, ++step);
+            if (!thinking[step]) room = Math.max(room, maxTokens + 6000);
+            continue;
+          }
+          if (r.status === 400 && withSeed && /seed/i.test(msg)) {
+            withSeed = false;
+            continue;
+          }
+          if (r.status === 429 && (await rest(env, model, body?.error)) === 'minute' && !waited) {
+            // only this minute's allowance is used up: when no other model is left, a short wait is better than giving up
+            const pause = (resting.get(model) || 0) - Date.now();
+            const last = !models.slice(at + 1).some((m) => !(taken && taken.has(m)));
+            if (last && !fast && pause < 20000 && total - (Date.now() - started) - pause > 15000) {
+              waited = true;
+              await wait(Math.max(0, pause));
+              continue;
+            }
+          }
+          if (r.status >= 500 && !waited && !fast && total - (Date.now() - started) > 30000) {
+            waited = true; // a hiccup at Google: the same model usually answers a moment later
+            await wait(900);
+            continue;
+          }
+          if (r.status >= 500) slowUntil.set(model, Math.max(slowUntil.get(model) || 0, Date.now() + 2 * 60 * 1000));
+          const kind = r.status === 429 ? 'quota' : r.status === 404 ? 'missing' : r.status >= 500 ? 'busy' : 'error';
+          failures.push({ kind, text: `${model}: ${r.status} ${msg}`.slice(0, 300) });
+          break; // try the next model
+        }
+        if (anyAnswer) return { data: { ok: true }, model };
+        const cand = body.candidates?.[0] || {};
+        const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+        const data = parseJSON(text);
+        if (data && (!good || good(data))) return { data, model };
+        if (cand.finishReason === 'MAX_TOKENS' && room < 16000) {
+          room = Math.min(16000, room * 2 + 2000);
+          continue;
+        }
+        failures.push({ kind: 'error', text: `${model}: unreadable answer (${cand.finishReason || body.promptFeedback?.blockReason || 'no text'})` });
+        break;
+      } catch (e) {
+        // Only our own refusals (text codes such as KEY_INVALID) stop here. A request that ran out of time is a
+        // DOMException whose code is the number 20: it must move on to the next model.
+        if (typeof e.code === 'string') throw e;
+        if (stop && stop.aborted) throw giveUp();
+        const slow = ctrl.signal.aborted;
+        if (slow && allowed >= most) slowUntil.set(model, Date.now() + 10 * 60 * 1000);
+        failures.push({ kind: slow ? 'slow' : 'error', text: `${model}: ${slow ? 'timed out' : e.message}` });
+        break;
+      } finally {
+        clearTimeout(timer);
+        if (stop) stop.removeEventListener('abort', halt);
+      }
+    }
+  }
+  throw giveUp();
+}
+
 function parseJSON(text) {
   if (!text) return null;
   const clean = text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '');
@@ -15,7 +147,7 @@ function parseJSON(text) {
 }
 
 /** Asks one model, and a second one if the first has not answered after a moment. The first answer wins. */
-async function quickest(env, parts, opts, after = 2200) {
+async function quickest(env, parts, opts, after = 1800) {
   const order = await modelOrder(env, true);
   const taken = new Set();
   let done = false;
@@ -45,7 +177,7 @@ const answerSeed = (t) => {
   return ((h >>> 0) % 2147483000) + 1;
 };
 const scoreOf = (data, key) => wholeBand(arr(data?.criteria, 8).find((c) => c && c.key === key)?.score);
-async function readTwice(env, parts, { keys, seedText = '', audio = false, maxTokens = 7000, temperature = 0.2, total = 82000, patience = 15000 }) {
+async function readTwice(env, parts, { keys, seedText = '', audio = false, maxTokens = 7000, temperature = 0.2, total = 82000, patience = 20000 }) {
   const started = Date.now();
   const left = () => total - (Date.now() - started);
   const good = (d) => keys.every((k) => scoreOf(d, k) != null);
@@ -104,7 +236,15 @@ function mergeFixes(lists, text, at, max) {
   const seen = new Map();
   lists.forEach((list, i) => list.forEach((c) => {
     const k = plain(c[at]);
-    if (!k || !hay.includes(' ' + k + ' ')) return;
+    if (!k || k.split(' ').length > 25 || !hay.includes(' ' + k + ' ')) return;
+    // two readers often quote the same mistake with a word more or less: the shorter quote stays
+    const inside = [...seen.keys()].find((x) => x !== k && ((' ' + x + ' ').includes(' ' + k + ' ') || (' ' + k + ' ').includes(' ' + x + ' ')) && Math.min(x.split(' ').length, k.split(' ').length) > 1 && (i !== seen.get(x).i || (' ' + k + ' ').includes(' ' + x + ' ')));
+    if (inside) {
+      const was = seen.get(inside);
+      if (was.i !== i) was.n++;
+      if (k.length < inside.length) (seen.delete(inside), seen.set(k, { ...was, c }));
+      return;
+    }
     const was = seen.get(k);
     if (was) { if (was.i !== i) was.n++; } else seen.set(k, { c, n: 1, i, pos: hay.indexOf(' ' + k + ' ') });
   }));
@@ -112,114 +252,26 @@ function mergeFixes(lists, text, at, max) {
 }
 
 /* ---------------------------------------------------------------- follow-up */
-async function followup(b, env) {
-  const examiner = EXAMINERS[b.examinerId] || EXAMINERS.sajid;
-  const turns = sanitizeTurns(b.messages);
-  const part = str(b.part, 80) || 'Part 1';
-  const lastAnswer = [...turns].reverse().find((t) => t.role === 'Candidate')?.text || '';
-  const asked = turns.filter((t) => t.role === 'Examiner').map((t) => t.text);
-  const isP3 = /part 3|discussion/i.test(part);
-  const isP2 = /part 2|rounding/i.test(part);
-  const memory = arr(b.memory, 20).map((m) => str(m, 160)).filter(Boolean);
-  const role = b.role === 'student' ? 'a student' : b.role === 'worker' ? 'working (not a student)' : 'unknown';
-  const prompt = `You are ${examiner}, a real, experienced IELTS Speaking examiner conducting a live test. Stay in role.
-Current section: ${part}. The scripted question was: "${str(b.question, 400)}".
-Candidate's name or nickname: ${str(b.nickname, 40) || 'unknown'}. Work or study: ${role}.
-What you remember about the candidate from earlier in this test:
-${memory.length ? memory.map((m) => `- ${m}`).join('\n') : '- nothing yet'}
-
-Conversation so far (most recent last):
-${turns.map((t) => `${t.role}: ${t.text}`).join('\n')}
-
-Write the ONE next follow-up question to ask about the candidate's LAST answer ("${lastAnswer.slice(0, 600)}").
-How a real examiner does this:
-${
-  isP3
-    ? `- Part 3 is an abstract discussion. Push the candidate's reasoning: challenge their view, play devil's advocate, ask "why", ask them to compare, speculate or evaluate.
-- About half the time, politely CONTRADICT what they said: "But some people would argue the opposite — that ... What would you say to them?" / "Isn't it also true that ...?"`
-    : isP2
-      ? `- This is the rounding-off question after the long turn: one brief, simple question connected with their talk.`
-      : `- Part 1 is a friendly interview about familiar topics. Go gradually deeper than the scripted question.
-- Pick up a specific detail they mentioned (a place, a person, a preference) and ask about it.
-- Sometimes (about 1 in 3) gently CHALLENGE or contradict their answer to test flexibility: "You said you prefer X — but many people find Y better. Why do you disagree?" / "Really? I'd have thought ... Why is that?"`
-}
-- You REMEMBER everything said in this test. When it fits naturally (about 1 time in 3), link your question to something they said EARLIER: "Earlier you mentioned that you ... — ..." Never invent things they did not say.
-- If the LAST answer contradicts something they said earlier, politely point it out and ask them to explain: "A moment ago you said ..., but now you say ... — which is it?"
-- If the LAST answer did not actually answer the question (for example, they did not choose between the two options, or went off topic), politely bring them back to the question.
-- If the answer was very short or vague, ask them to explain why or to give an example.
-- If they said they don't know, offer an easier angle.
-- Keep work/study questions consistent with what they do (do not ask a student about their job).
-- Never repeat or rephrase a question already asked: ${JSON.stringify(asked.slice(-8))}
-- Never give feedback, praise, corrections or band scores. No greetings.
-- Sound like a real person talking, not a textbook: natural spoken British English with contractions (you've, what's, I'd, don't), everyday words and a relaxed rhythm. Vary how you start questions (And…, So…, What about…, Why do you think…, How come…). At most 30 words.
-- First, a very short neutral spoken acknowledgement of what they said (1–4 words, e.g. "Right.", "I see.", "Okay.", "Mm, interesting.", "Fair enough."). Never praise or judge ("great answer" is forbidden). Vary it; don't reuse: ${JSON.stringify(arr(b.recentAcks, 6).map((x) => str(x, 30)))}
-Return JSON: {"ack":"...","question":"...","kind":"challenge"|"probe"|"extend"|"recall"|"clarify"}`;
-  const { data, model } = await quickest(env, [{ text: prompt }], { fast: true, temperature: 0.85, maxTokens: 300, timeout: 8500, perModel: 4500, good: (d) => typeof d.question === 'string' && d.question.length > 8 });
-  const q = str(data.question, 300).replace(/^["“]|["”]$/g, '');
-  if (!q || q.split(/\s+/).length < 3) throw Object.assign(new Error('empty question'), { status: 502 });
-  let ack = str(data.ack, 40).replace(/^["“]|["”]$/g, '');
-  if (ack.split(/\s+/).length > 5 || /\b(great|excellent|good answer|well done|perfect|brilliant|wonderful)\b/i.test(ack)) ack = '';
-  if (ack && !/[.!?]$/.test(ack)) ack += '.';
-  return { question: q, ack, kind: ['challenge', 'probe', 'extend', 'recall', 'clarify'].includes(data.kind) ? data.kind : 'probe', model };
-}
-
-/* ---------------------------------------------------------------- speaking: shape the answer */
-const SPEAKING_KEYS = ['fluency', 'vocabulary', 'grammar', 'pronunciation'];
-function shapeSpeaking(data, { typed, exam = 'IELTS', source, agreed = null }) {
-  const keys = SPEAKING_KEYS;
-  const crit = keys.map((key) => {
-    const c = arr((agreed && agreed.bands[key] != null ? agreed.from(key).data : data).criteria, 8).find((x) => x && x.key === key) || {};
-    let score = agreed && agreed.bands[key] != null ? agreed.bands[key] : wholeBand(c.score);
-    if (key === 'pronunciation' && typed) score = null;
-    return {
-      key,
-      score,
-      observation: str(c.observation, 900) || 'No observation was returned.',
-      practice: str(c.practice, 500) || 'Keep practising this skill with new questions.',
-      next: str(c.notHigher, 320),
-    };
-  });
-  const scored = crit.map((c) => c.score).filter((s) => s != null);
-  const overall = scored.length ? ieltsRound(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
-  const sufficient = data.sufficientEvidence !== false;
-  return {
-    version: 3,
-    source,
-    exam,
-    scale: 9,
-    audioAssessed: source === 'audio-ai',
-    sufficientEvidence: sufficient,
-    confidence: ['low', 'medium', 'high'].includes(data.confidence) ? data.confidence : sufficient ? 'medium' : 'low',
-    overall,
-    summary: str(data.summary, 900) || 'Your speaking has been assessed against the four IELTS criteria.',
-    criteria: crit,
-    strengths: arr(data.strengths, 5).map((s) => str(s, 300)).filter(Boolean),
-    improvements: arr(data.improvements, 5)
-      .map((i) => ({ issue: str(i?.issue, 120), evidence: str(i?.evidence, 400), action: str(i?.action, 400) }))
-      .filter((i) => i.issue && i.action),
-    corrections: arr(data.corrections, 8)
-      .map((c) => ({ said: str(c?.said, 300), better: str(c?.better, 300), why: str(c?.why, 200) }))
-      .filter((c) => c.said && c.better),
-    plan: arr(data.plan, 7)
-      .map((p) => ({ day: str(p?.day, 40), task: str(p?.task, 400) }))
-      .filter((p) => p.day && p.task),
-    limitations: arr(data.limitations, 5).map((s) => str(s, 300)).filter(Boolean),
-    nextBandTips: str(data.nextBandTips, 600),
-    vocabulary: vocabList(data.vocabulary),
-    created: new Date().toISOString(),
-  };
-}
-
-const SPEAKING_OUTPUT = `Return ONLY this JSON:
-{"criteria":[{"key":"fluency","evidence":["up to 3 exact quotes or measured facts"],"observation":"2-3 sentences to the candidate, quoting evidence (write this FIRST, then decide the score)","notHigher":"one sentence: what is still missing for the next band up","score":3-9 whole number,"practice":"one specific exercise"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","observation":"...","score":whole number or null,...}],
-"summary":"3 sentences: overall level, the main reason, the most important next step",
-"sufficientEvidence":true|false,"confidence":"low"|"medium"|"high",
-"strengths":["specific, quoting the candidate"] (2-4),
-"improvements":[{"issue":"short title","evidence":"quote or fact from the answers","action":"concrete practice"}] (2-4),
-"corrections":[{"said":"exact words used","better":"natural correct version","why":"short reason"}] (up to 6, only real errors),
-"plan":[{"day":"Day 1","task":"..."}] (5-7 days, specific to this candidate),
-"nextBandTips":"what exactly would move this candidate up half a band",
-"vocabulary":[{"word":"a better word or phrase","instead":"the plainer word this candidate actually used, or empty","meaning":"short meaning","example":"a natural example sentence on the candidate's own topic"}] (3-5 upgrades drawn from THIS candidate's answers),
-"limitations":["honest limits of this assessment"] (1-3)}`;
-
+// What the next question should do is decided here, in turn, so that a test doesn't fill up with one kind of question.
+const MOVES = {
+  P1: [
+    ['probe', 'Pick one real detail from the answer (a place, a person, a food, a habit) and ask about that detail.'],
+    ['extend', 'Ask why, in a natural way, about the main thing they said.'],
+    ['extend', 'Ask if it was different in the past, or when they were a child.'],
+    ['probe', 'Ask how often, when or with whom, whichever they have not said yet.'],
+    ['challenge', 'Sound a little surprised and gently offer the opposite: many people feel differently. Ask why they don\'t.'],
+  ],
+  P3: [
+    ['challenge', 'Give the strongest reason AGAINST what they said in one short clause, and ask what they would say to that.'],
+    ['probe', 'Ask for the reason behind their main point, or for what happens because of it.'],
+    ['extend', 'Ask them to compare: young and old people, cities and villages, their country and others, or now and twenty years ago.'],
+    ['extend', 'Ask them to look ahead: what will probably change, and why.'],
+    ['probe', 'If the answer describes a problem, ask who should do something about it and why them. If it does not, ask why it matters to people.'],
+  ],
+};
+const ACKS = ['Right.', 'I see.', 'Okay.', 'Mm-hm.', 'Alright.', 'Oh, okay.', 'Thank you.'];
+const sameQuestion = (a, b) => {
+  const set = (t) => new Set(plain(t).split(' ').filter((w) => w.length > 3)), x = set(a), y = set(b);
+  return x.size > 1 && y.size > 1 && [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size) > 0.8;
+};
 // ===== end of PART 3 of 9 — now paste part 4 =====

@@ -49,9 +49,10 @@
    ===================================================================== */
 
 const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io', 'testriq://app'];
-// Tried first, if Google lists them for this key. Any other Flash model the key can use is tried after these.
-const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
-const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite-preview', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+// Google is asked which models this key can use, and the newest ones go first. These lists are only for when Google doesn't answer that.
+const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+// For the live examiner the quickest ones go first (3.1 Lite usually answers in about a second, the newer Lite models in one to five).
+const FAST_MODELS = ['gemini-3.1-flash-lite-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
 const GEMINI = 'https://generativelanguage.googleapis.com';
 const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
 
@@ -102,7 +103,7 @@ const CALIBRATION = `CALIBRATION RULES (a fair, accurate, experienced examiner):
   · Band 9: native-like flexibility, precision and accuracy throughout.
 - Score each criterion independently. It is normal for criteria to differ by 1–2 bands.
 - Very short answers (Part 1 under ~15 words, Part 3 under ~30 words, Part 2 under ~1 minute or ~100 words) limit Fluency & Coherence to 5 or below.
-- Memorised or off-topic speech limits Fluency & Coherence and Lexical Resource.
+- Fit: "relevant" is how many answers are about the question they were asked (a short, odd or mistaken answer still is). "memorised" is "most" when most answers are speeches or stock phrases learnt by heart that ignore the question, "some" when a few are. Memorised "most" means 4 or below for "fluency", 5 or below for "vocabulary" and "grammar", because the language is not the candidate's own.
 - Less than ~60 words of total speech = insufficient evidence: set sufficientEvidence false and confidence "low", and keep scores cautious (4–5).
 - The transcript comes from automatic speech recognition: punctuation, capitals and fillers may be missing or wrong, and recognition mistakes can look like grammar or word errors. Do not penalise punctuation. Only treat something as a grammar/vocabulary error when it is clearly the candidate's own error.
 - Pronunciation from text: use the recognition confidence, the speaking rate and pauses. Very high confidence (≥0.92) with a natural rate (120–170 wpm) and few pauses suggests 7–8; ≥0.85 suggests 6–7; low confidence (<0.7) or many garbled words suggests 5 or below. If the answers were typed, pronunciation must be null.
@@ -118,43 +119,42 @@ const DECIDE = `HOW TO DECIDE EACH BAND
 5. Judge every criterion on its own evidence. Thin ideas do not lower vocabulary or grammar. Do not count one mistake under two criteria.
 6. Do not reward length, memorised phrases or a formal tone by themselves. Do not lower a band for an opinion you disagree with, for British or American usage, or for an accent.
 7. Too generous and too strict are equally harmful: the learner plans their study with this number. Give the band you would give again tomorrow.
-In "notHigher" say exactly what is missing for the next band up. Never write a band number inside "observation", "practice" or "summary": the app shows the number.`;
+The numbers come first and the words after: never let kind words push a band up, or a harsh first impression push it down.`;
 
-const WRITING_LADDER = {
-  ta: `TASK ACHIEVEMENT (key "ta")
-9: every requirement fully met; the key features are chosen skilfully and shown with accurate detail.
-8: all requirements covered; key features clearly presented and illustrated; an occasional lapse in content.
-7: requirements covered; a clear overview; data grouped sensibly; main trends, differences or stages stand out but could be illustrated more fully.
-6: the task is addressed; an overview is attempted; key features are picked out and backed with figures, with some detail irrelevant, missing or inaccurate.
-5: figures or stages are reported one by one with no clear overview; key features only partly covered; data may be missing.
-4: few key features chosen; the data may be misread, or most of what matters is left out.`,
-  tr: `TASK RESPONSE (key "tr")
-9: the question is explored in depth; a clear, fully developed position answers every part; ideas are fully extended and well supported.
-8: every part answered well; a clear, developed position; ideas relevant, extended and supported, with a rare omission.
-7: the main parts answered; a clear position throughout; main ideas extended and supported, though some generalise too much or lose focus.
-6: the main parts addressed, some more fully than others; a relevant position, but the conclusion may be unclear or repetitive; ideas relevant, some not developed enough.
-5: the main parts only partly addressed; a position is there but not always clear; few main ideas, not sufficiently developed, some detail off the point.
-4: a minimal answer or one that misses the point; ideas hard to find, repeated or unsupported.`,
-  cc: `COHERENCE AND COHESION (key "cc")
-9: the reader never notices the linking; paragraphs managed skilfully.
-8: information in a logical order; all aspects of cohesion managed well; paragraphs used well.
-7: logical, with clear progression; a range of linking used flexibly, with some over- or under-use; each paragraph has a clear central topic.
-6: arranged so that the reader can follow; linking works but can be mechanical or faulty; reference words not always clear; paragraphs not always logical.
-5: some organisation, no clear overall progression; linking words missing, wrong or overused; ideas repeated because of weak reference; paragraphs may be missing.
-4: information not in a clear order; only basic linking, often wrong or repeated.`,
-  lr: `LEXICAL RESOURCE (key "lr")
-9: full flexibility and precision; very natural control; only rare slips.
-8: a wide range used fluently for precise meanings; uncommon words used skilfully with an occasional wrong choice; spelling errors rare.
-7: enough range for some flexibility and precision; some less common words and collocations; a few errors in word choice, form or spelling.
-6: an adequate range for the task; tries less common words, not always correctly; some spelling or word-form errors that do not get in the way.
-5: a limited range that just does the job; the same simple words repeated; noticeable errors in spelling or word form that can slow the reader.
-4: basic words used again and again; many errors that strain the reader.`,
-  gr: `GRAMMATICAL RANGE AND ACCURACY (key "gr")
-9: a wide range used with full control; only rare slips.
-8: a wide range of structures; most sentences free of errors; punctuation well managed.
-7: a variety of complex structures; error-free sentences are frequent; good control, with a few errors that remain.
-6: a mix of simple and complex sentences; the complex ones are less accurate; some errors, which rarely reduce understanding.
-5: a limited range; complex sentences are tried but usually faulty; errors are frequent and can cause some difficulty.
-4: a very limited range; few subordinate clauses; most sentences contain errors.`,
+const FEEDBACK = `HOW TO WRITE TO THE LEARNER
+- Your reader is a learner with everyday English (about B1). Short sentences, common words. Say "you", never "the candidate", "the essay fails" or "the response". Explain a grammar word where you use it: "subject and verb must match (it causes, not it cause)".
+- Never write a band number or the word "band" in any text: the app shows the numbers.
+- "observation": first what already works, with a short exact quote; then what costs marks, with another exact quote.
+- "notHigher": the ONE change that helps this criterion most. Begin with a verb and show it on the learner's own words, for example: Join the two short sentences: "Buses are cheap, so students use them." Leave out "To reach a higher band".
+- "practice": one task for today, ten minutes, with this same answer: what to do, how many times, and how to check it. For example: "Underline every verb in your second paragraph and check that it matches its subject. Then write the four corrected sentences again."
+- Empty advice is forbidden: "use a wider range of vocabulary", "use more complex sentences", "practise more", "be more precise", "read articles" say nothing. Name the exact words, sentence or rule instead.
+- Keep each criterion to its own matter: linking, order and paragraphs under coherence, words under vocabulary, sentences and verbs under grammar.
+- Do not tell the learner to use rare or showy words. A simple word that fits is better than a difficult one that does not.
+- "vocabulary": only for a word of the learner's that is plain, vague, repeated or wrong. Never replace an idiom, a precise phrase or a word that already fits, never with a mere synonym ("essential" to "vital"), and check that the new word fits the learner's own sentence. Fewer good ones are better than five weak ones.
+- "summary": three short sentences: what is strong, the one thing that costs the most marks, what to do first.
+- Corrections are for language mistakes only: grammar, spelling, a wrong word. Something that is only less formal or less elegant ("Also" at the start of a sentence, British or American spelling) is not a mistake. Do not "correct" an idea, a style, an off-topic sentence or a natural phrase. Quote the shortest piece that holds the mistake (two to eight words), list each mistake once, the most serious first, and miss none of the clear ones.`;
+
+/** Band numbers don't belong in the text (two readers may be put together, so they would not match), and empty openings say nothing. */
+const wordsOnly = (t) => {
+  const kept = String(t || '').split(/(?<=[.!?])\s+(?=[A-Z"\u201c])/).filter((x) => !/\bbands?\s*(score\s*)?(of\s*)?\d|\b\d(\.5)?\s*bands?\b|\bscore (of|above|below) \d/i.test(x)).join(' ').trim();
+  return kept || String(t || '').replace(/\s*\(?\bbands?\s*(score\s*)?(of\s*)?\d(\.\d)?\)?/gi, '').trim();
 };
+const nextStep = (t) => {
+  const x = String(t || '').trim().replace(/^(in order )?to (reach|get|move|go|achieve|score|earn)\b[^,.;:]{0,60}[,:]\s*/i, '').replace(/^you (need|have) to\s+/i, '');
+  const y = wordsOnly(x);
+  return y ? y[0].toUpperCase() + y.slice(1) : '';
+};
+/** What most of the readings say about an answer: yes only when more than half of them (or the only one) agree. */
+const mostSay = (readings, test) => readings.filter((r) => test(r.data?.fit || {})).length * 2 > readings.length;
+/** Rules that hold whatever a reader felt. Changes the agreed bands and says if it changed any. */
+function atMost(agreed, caps) {
+  let changed = false;
+  for (const [k, max] of Object.entries(caps)) if (agreed.bands[k] != null && agreed.bands[k] > max) (agreed.bands[k] = max), (changed = true);
+  if (!changed) return false;
+  const v = Object.values(agreed.bands).filter((x) => x != null);
+  const overall = ieltsRound(v.reduce((a, b) => a + b, 0) / v.length);
+  agreed.low = Math.min(agreed.low, overall);
+  agreed.high = Math.min(Math.max(agreed.low, overall), agreed.high);
+  return true;
+}
 // ===== end of PART 1 of 9 — now paste part 2 =====
