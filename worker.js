@@ -1,3 +1,4 @@
+import next from './worker-next.js';
 /* =====================================================================
    Testriq AI examiner — Cloudflare Worker (free tier friendly)
    Examiners: Sajid Shahriar (male) and Zara Ahmed (female).
@@ -1805,6 +1806,8 @@ export default {
   async fetch(req, env, ctx) {
     // the owner's stats page is a page of its own, opened in a browser, not an app request
     if (new URL(req.url).pathname.replace(/\/+$/, '') === '/stats') return statsPage(req, env);
+    // a short trial of the next version (worker-next.js): only for test calls that name themselves, never the app
+    if (req.headers.get('X-Testriq-App') === 'testriq/0.0-trial' && req.method === 'POST') return next.fetch(req, env, ctx);
     const origin = req.headers.get('Origin') || '';
     const allowed = [...DEFAULT_ORIGINS, ...(env.ALLOWED || '').split(',').map((x) => x.trim()).filter(Boolean)];
     const ok = !origin || allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
