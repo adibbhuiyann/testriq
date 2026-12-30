@@ -50,7 +50,8 @@
 const DEFAULT_ORIGINS = ['https://appassets.androidplatform.net', 'https://adibbhuiyann.github.io', 'https://testriq-app.github.io', 'testriq://app'];
 // Google is asked which models this key can use, and the newest ones go first. These lists are only for when Google doesn't answer that.
 const SCORING_MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
-const FAST_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+// For the live examiner the quickest ones go first (3.1 Lite usually answers in about a second, the newer Lite models in one to five).
+const FAST_MODELS = ['gemini-3.1-flash-lite-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
 const GEMINI = 'https://generativelanguage.googleapis.com';
 const EXAMINERS = { sajid: 'Sajid Shahriar', adib: 'Sajid Shahriar', jishad: 'Zara Ahmed' };
 
@@ -126,9 +127,11 @@ const FEEDBACK = `HOW TO WRITE TO THE LEARNER
 - "notHigher": the ONE change that helps this criterion most. Begin with a verb and show it on the learner's own words, for example: Join the two short sentences: "Buses are cheap, so students use them." Leave out "To reach a higher band".
 - "practice": one task for today, ten minutes, with this same answer: what to do, how many times, and how to check it. For example: "Underline every verb in your second paragraph and check that it matches its subject. Then write the four corrected sentences again."
 - Empty advice is forbidden: "use a wider range of vocabulary", "use more complex sentences", "practise more", "be more precise", "read articles" say nothing. Name the exact words, sentence or rule instead.
+- Keep each criterion to its own matter: linking, order and paragraphs under coherence, words under vocabulary, sentences and verbs under grammar.
 - Do not tell the learner to use rare or showy words. A simple word that fits is better than a difficult one that does not.
+- "vocabulary": only for a word of the learner's that is plain, vague, repeated or wrong. Never replace an idiom, a precise phrase or a word that already fits, never with a mere synonym ("essential" to "vital"), and check that the new word fits the learner's own sentence. Fewer good ones are better than five weak ones.
 - "summary": three short sentences: what is strong, the one thing that costs the most marks, what to do first.
-- Corrections are for language mistakes only: grammar, spelling, a wrong word. Do not "correct" an idea, a style, an off-topic sentence or a natural phrase. Quote the shortest piece that holds the mistake (two to eight words), list each mistake once, the most serious first, and miss none of the clear ones.`;
+- Corrections are for language mistakes only: grammar, spelling, a wrong word. Something that is only less formal or less elegant ("Also" at the start of a sentence, British or American spelling) is not a mistake. Do not "correct" an idea, a style, an off-topic sentence or a natural phrase. Quote the shortest piece that holds the mistake (two to eight words), list each mistake once, the most serious first, and miss none of the clear ones.`;
 
 /** Band numbers don't belong in the text (two readers may be put together, so they would not match), and empty openings say nothing. */
 const wordsOnly = (t) => {
@@ -306,7 +309,9 @@ async function modelOrder(env, fast) {
   const have = await availableModels(env);
   const all = have ? newestFirst(have) : [];
   if (!all.length) return [...new Set([preferred, ...(fast ? FAST_MODELS : SCORING_MODELS)].filter(Boolean))];
+  const quick = (m) => (FAST_MODELS.indexOf(m) + 1 || 99);
   const lite = all.filter(isLite), flash = all.filter((m) => !isLite(m));
+  if (fast) lite.sort((a, b) => quick(a) - quick(b));
   return [...new Set([preferred, ...(fast ? [...lite, ...flash] : [...flash, ...lite])].filter(Boolean))];
 }
 
@@ -519,7 +524,7 @@ function parseJSON(text) {
 }
 
 /** Asks one model, and a second one if the first has not answered after a moment. The first answer wins. */
-async function quickest(env, parts, opts, after = 2200) {
+async function quickest(env, parts, opts, after = 1800) {
   const order = await modelOrder(env, true);
   const taken = new Set();
   let done = false;
@@ -638,7 +643,7 @@ const MOVES = {
     ['probe', 'Ask for the reason behind their main point, or for what happens because of it.'],
     ['extend', 'Ask them to compare: young and old people, cities and villages, their country and others, or now and twenty years ago.'],
     ['extend', 'Ask them to look ahead: what will probably change, and why.'],
-    ['probe', 'Ask who should do something about it (families, schools, companies, the government) and why them.'],
+    ['probe', 'If the answer describes a problem, ask who should do something about it and why them. If it does not, ask why it matters to people.'],
   ],
 };
 const ACKS = ['Right.', 'I see.', 'Okay.', 'Mm-hm.', 'Alright.', 'Oh, okay.', 'Thank you.'];
@@ -757,10 +762,11 @@ function shapeSpeaking(data, { typed, exam = 'IELTS', source, agreed = null }) {
 
 const SPEAKING_OUTPUT = `${FEEDBACK}
 - Speaking is not writing: never advise essay words such as "furthermore", "consequently" or "in conclusion". Good spoken linking is "because", "so", "but then", "which is why", "for example", "actually", "to be honest".
+- Never advise stock phrases to win time ("That's an interesting question", "Let me think about that"): examiners hear them as learnt by heart. Against pauses, advise a way to have more to say: one reason, one example, one small story.
 
 Return ONLY this JSON, in this order:
 {"fit":{"relevant":number of answers that are about their question,"memorised":"none"|"some"|"most"},
-"criteria":[{"key":"fluency","evidence":["up to 3 exact quotes or measured facts"],"observation":"2-3 short sentences with quotes (write this before the score)","notHigher":"the one change that helps most, shown on the learner's own words","score":3-9 whole number,"practice":"one ten-minute task with one of these same questions"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","observation":"...","score":whole number or null,...}],
+"criteria":[{"key":"fluency","evidence":["up to 3 exact quotes or measured facts"],"observation":"2-3 short sentences with quotes (write this before the score)","notHigher":"the one change that helps most, shown on the learner's own words","score":3-9 whole number,"practice":"one ten-minute task with one of these same questions"},{"key":"vocabulary",...},{"key":"grammar",...},{"key":"pronunciation","evidence":[],"observation":"...","notHigher":"...","score":whole number or null,"practice":"..."}],
 "summary":"3 short sentences: what is strong, what costs the most marks, what to do first",
 "sufficientEvidence":true|false,"confidence":"low"|"medium"|"high",
 "strengths":["what works, with an exact quote"] (2-3),
@@ -768,7 +774,7 @@ Return ONLY this JSON, in this order:
 "corrections":[{"said":"exact words used","better":"the same words corrected","why":"the rule in one short sentence"}] (every clear mistake, up to 8),
 "plan":[{"day":"Day 1","task":"one task of 10 to 15 minutes that works on a mistake or gap from THIS test, with the exact question, rule or words to use"}] (5-7 days, no two the same),
 "nextBandTips":"the one thing that would raise the result first, shown on one of the learner's own answers",
-"vocabulary":[{"word":"a better word or phrase people really say","instead":"the exact plainer word this learner used","meaning":"short, simple meaning","example":"the learner's own sentence with the new word in it"}] (3-5),
+"vocabulary":[{"word":"a better word or phrase people really say","instead":"the exact plainer word this learner used","meaning":"short, simple meaning","example":"the learner's own sentence with the new word in it"}] (2-5),
 "limitations":["honest limits of this assessment"] (1-2)}`;
 
 /* ---------------------------------------------------------------- judge (transcript) */
@@ -971,11 +977,11 @@ ${DECIDE}
 9. Length: judge what is there. A script 10 to 30 percent short usually loses about one band in "${first}" because ideas stay undeveloped; under half the length it is 4 or below. Being short does not lower the other three by itself.
 
 FIRST CHECK THE FIT (before any band, in "fit")
-- "topic": "off" when the writing is about something else than the question asks; "partly" when the subject is right but the question itself is missed, or an important part of it; otherwise "on". An unusual opinion or example is still "on".
+- "topic": "off" only when the writing is clearly about ANOTHER subject than the question; "partly" when the subject is right but the question itself is missed or an important part of it, and also when the writing is so general that it names no subject at all; otherwise "on". An unusual opinion or example is still "on".
 - "memorised": "most" when nearly every sentence could be moved into any other essay without a change ("this has become a burning issue", "every coin has two sides", "a recent study revealed that 80 percent agreed") and almost nothing is said about this topic; "some" when several sentences are like that; otherwise "none". Ordinary linking words are not memorised language.
-- Topic "off": "${first}" is 1 or 2 and "cc" is 2, as in the public descriptors, however good the English is. "lr" and "gr" are judged as usual.
-- Topic "partly": "${first}" is 4 or 5.
-- Memorised "most": "${first}" is 4 or below, "cc" 5 or below and "lr" 5 or below, because the phrases are not the learner's own language.
+- Topic "off": "${first}" is 2 and "cc" is 2, as in the public descriptors, however good the English is. "lr" and "gr" are judged as usual.
+- Topic "partly": "${first}" is 4 or 5, or 3 when nothing at all is said about the subject.
+- Memorised "most": "${first}" is 3 or 4, "cc" 5 or below and "lr" 5 or below, because the phrases are not the learner's own language.
 - When something is wrong with the fit, say so plainly and kindly in the first sentence of the summary, and let the first improvement show how to start an answer to THIS question.
 
 ${t1 ? REPORT_ANCHORS : WRITING_ANCHORS}
@@ -998,7 +1004,7 @@ Return ONLY this JSON, in this order:
 "summary":"3 short sentences","strengths":["what works, with an exact quote"] (2-3),"improvements":[{"issue":"a short title","action":"what to change in this text and how, with an example"}] (2-3, the most useful first),
 "corrections":[{"excerpt":"exact words from the response","fix":"the same words corrected","why":"the rule in one short sentence","kind":"grammar"|"spelling"|"punctuation"|"vocabulary"}] (every clear mistake, up to 12),
 "rewrite":"${t1 ? 'the weakest passage of the report (two or three sentences) written again at band 8 level with the same figures' : 'the weakest passage of the essay (two to four sentences) written again at band 8 level, keeping the learner\'s own idea'}; when the topic is off, a good opening paragraph for THIS question instead",
-"vocabulary":[{"word":"a better word or phrase that fits the same sentence","instead":"the exact word the learner used","meaning":"short, simple meaning","example":"the learner's own sentence with the new word in it"}] (3-5),
+"vocabulary":[{"word":"a better word or phrase that fits the same sentence","instead":"the exact word the learner used","meaning":"short, simple meaning","example":"the learner's own sentence with the new word in it"}] (2-5),
 "confidence":"low"|"medium"|"high"}`;
   const labels = { ta: 'Task achievement', tr: 'Task response', cc: 'Coherence & cohesion', lr: 'Lexical resource', gr: 'Grammatical range & accuracy' };
   const keys = [first, 'cc', 'lr', 'gr'];
@@ -1070,7 +1076,7 @@ function weekFacts(s, target) {
     const crit = {};
     for (const r of rows) for (const [c, v] of Object.entries(r.criteria || {})) if (PARTS[c] && Number(v) > 0) (crit[c] ||= []).push(Number(v));
     const low = Object.entries(crit).map(([c, v]) => [PARTS[c], mean(v)]).sort((x, y) => x[1] - y[1]);
-    if (low.length > 1 && low.at(-1)[1] > low[0][1]) line += `; weakest part: ${low[0][0]} (${low[0][1].toFixed(1)}), strongest: ${low.at(-1)[0]} (${low.at(-1)[1].toFixed(1)})`;
+    if (low.length > 1 && low.at(-1)[1] > low[0][1]) line += `; ${low.map(([c, v]) => `${c} ${v.toFixed(1)}`).join(', ')} (weakest first)`;
     if (rows.length > 1) {
       const sorted = [...rows].sort((x, y) => String(x.date).localeCompare(String(y.date))), d = Number(sorted.at(-1).band) - Number(sorted[0].band);
       if (Math.abs(d) >= 0.5) line += `; ${d > 0 ? 'went up' : 'went down'} from ${sorted[0].band} to ${sorted.at(-1).band} during the week`;
@@ -1110,6 +1116,8 @@ NEXT WEEK
 - Seven days, Monday to Sunday. Every task starts with its time, for example "25 minutes: ...". ${days >= 5 ? 'They practised on most days: plan 30 to 45 minutes a day.' : days >= 3 ? 'They practised on some days: plan 20 to 30 minutes a day.' : 'They practised on few days: plan only 15 to 20 minutes a day, so that it can really happen.'}
 - ${missing.length ? `There is no result yet for ${missing.join(' and ')}: put ${missing.length > 1 ? 'these tests' : 'this test'} on the first days.` : 'Give the weakest skill three of the seven days.'}
 - Each task is one thing the learner can start at once, with the exact amount and a check at the end, for example "25 minutes: Reading, one passage in 20 minutes. Then find the line in the text that proves every answer you got wrong."
+- Real lengths: a Listening section 10 minutes, a Reading passage 20, Writing Task 1 20, Writing Task 2 40, a Speaking test 5 to 15, a Grammar and Vocabulary set 6, a full Mock Test nearly 3 hours. Never put more into a day than fits.
+- Do not advise only short, simple sentences, or memorised phrases: both keep the band down. Against grammar mistakes: write as usual, then use the last five minutes to check verbs, plurals and articles.
 - In the app they have: Listening, Reading and Writing tests, a live Speaking test with the AI examiner, Grammar and Vocabulary sets, full Mock Tests, and a Mistakes page that keeps their Writing, Speaking and Grammar mistakes. Use only these names. One day is for the Mistakes page, and one lighter day is allowed.
 
 ALL RESULTS
